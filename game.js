@@ -23,7 +23,14 @@ let elapsedSeconds = 0;
 let safeObjectiveSeconds = 0;
 let submergenceSignature = "";
 const levelOneObjectiveSeconds = 12;
-const environmentState = { waterLevel: 18, waterLevelVisual: 18, windStrength: 12 };
+const environmentState = {
+  waterLevel: 18,
+  waterLevelVisual: 18,
+  windStrength: 12,
+  windDirection: 1,
+  cableSway: 0,
+  cableSwayVelocity: 0
+};
 
 const collisionLimits = {
   safeSeparation: 72,
@@ -289,7 +296,7 @@ function getCableY(cable, x) {
     .filter((supportX) => supportX >= cable.startX && supportX <= cable.endX);
 
   if (supportXs.some((supportX) => Math.abs(supportX - x) < 0.5)) {
-    return cable.baseY + cable.sway;
+    return cable.baseY + cableSwayOffset(cable, x);
   }
 
   let left = supportXs[0];
@@ -304,8 +311,18 @@ function getCableY(cable, x) {
 
   const progress = right === left ? 0 : (x - left) / (right - left);
   const sag = cable.sag * Math.sin(progress * Math.PI);
-  const sway = cable.sway * Math.sin(progress * Math.PI);
+  const sway = cableSwayOffset(cable, x) * Math.sin(progress * Math.PI);
   return cable.baseY + sag + sway;
+}
+
+function cableSwayOffset(cable, x) {
+  const normalizedPosition = (x - cable.startX) / (cable.endX - cable.startX);
+  const crosswindPhase = normalizedPosition * Math.PI;
+  const windInfluence =
+    environmentState.cableSway *
+    (0.45 + 0.55 * Math.sin(crosswindPhase));
+  const cablePhase = cable.type === "return" ? -0.35 : 0.35;
+  return windInfluence + cablePhase * Math.sin(elapsedSeconds * 1.1 + normalizedPosition * 2.4);
 }
 
 function drawCable(cable) {
@@ -463,6 +480,26 @@ function drawGondola(gondola) {
   context.fillRect(x - width / 2 - 2, cabinY + height - 5, width + 4, 5);
 }
 
+function drawWindVectors(width) {
+  const direction = environmentState.windDirection;
+  const intensity = Math.min(1, environmentState.windStrength / 32);
+  context.save();
+  context.strokeStyle = `rgba(255,255,255,${0.25 + intensity * 0.35})`;
+  context.lineWidth = 2;
+  for (let y = 120; y < 360; y += 72) {
+    const startX = direction > 0 ? 30 + (elapsedSeconds * 38 + y) % 120 : width - 150 - (elapsedSeconds * 38 + y) % 120;
+    context.beginPath();
+    context.moveTo(startX, y);
+    context.lineTo(startX + direction * (24 + intensity * 28), y);
+    context.moveTo(startX + direction * (24 + intensity * 28), y);
+    context.lineTo(startX + direction * (17 + intensity * 22), y - 5);
+    context.moveTo(startX + direction * (24 + intensity * 28), y);
+    context.lineTo(startX + direction * (17 + intensity * 22), y + 5);
+    context.stroke();
+  }
+  context.restore();
+}
+
 function drawForeground(width, height) {
   context.fillStyle = "#264d45";
   context.beginPath();
@@ -583,6 +620,7 @@ function drawMountainScene() {
   drawSky(width, height);
   drawCloud(120, 105, 0.9);
   drawCloud(640, 125, 0.65);
+  drawWindVectors(width);
   drawBackground(width, height);
 
   cableSystem.cables.forEach(drawCable);
@@ -662,6 +700,10 @@ startButton.addEventListener("click", () => {
   safeObjectiveSeconds = 0;
   environmentState.waterLevel = 18;
   environmentState.waterLevelVisual = 18;
+  environmentState.windStrength = 12;
+  environmentState.windDirection = 1;
+  environmentState.cableSway = 0;
+  environmentState.cableSwayVelocity = 0;
   submergenceSignature = "";
   statusHeading.textContent = "On the line";
   statusCopy.textContent = "The gondola run is ready. Gameplay systems can be connected here.";
@@ -708,7 +750,24 @@ function updateGondolas(timestamp) {
     const smoothing = 1 - Math.exp(-deltaSeconds * 4);
     environmentState.waterLevelVisual +=
       (environmentState.waterLevel - environmentState.waterLevelVisual) * smoothing;
-    environmentState.windStrength = Math.max(4, Math.min(32, 12 + Math.sin(elapsedSeconds * 0.19) * 5));
+    const gust =
+      12 +
+      Math.sin(elapsedSeconds * 0.19) * 5 +
+      Math.sin(elapsedSeconds * 0.47 + 1.3) * 3 +
+      Math.max(0, Math.sin(elapsedSeconds * 0.09 - 0.8) * 4);
+    environmentState.windStrength = Math.max(4, Math.min(32, gust));
+    const directionPhase = Math.sin(elapsedSeconds * 0.11);
+    if (directionPhase > 0.82) environmentState.windDirection = 1;
+    if (directionPhase < -0.82) environmentState.windDirection = -1;
+
+    const targetSway =
+      environmentState.windDirection *
+      (2 + environmentState.windStrength * 0.34) *
+      (0.72 + 0.28 * Math.sin(elapsedSeconds * 0.73));
+    environmentState.cableSwayVelocity +=
+      (targetSway - environmentState.cableSway) * deltaSeconds * 1.8;
+    environmentState.cableSwayVelocity *= Math.exp(-deltaSeconds * 2.1);
+    environmentState.cableSway += environmentState.cableSwayVelocity * deltaSeconds;
     updateSubmergedControls();
     gondolaObjects.forEach((gondola) => {
       const node = controlNodes.find((candidate) =>
@@ -847,6 +906,10 @@ function resetGondolas() {
   safeObjectiveSeconds = 0;
   environmentState.waterLevel = 18;
   environmentState.waterLevelVisual = 18;
+  environmentState.windStrength = 12;
+  environmentState.windDirection = 1;
+  environmentState.cableSway = 0;
+  environmentState.cableSwayVelocity = 0;
   submergenceSignature = "";
   const hud = document.getElementById("collision-hud");
   if (hud) hud.textContent = "Safe separation";
@@ -897,7 +960,10 @@ function updateHud() {
     ? ` · next submerge ${Math.max(0, nextSubmergence - elapsedSeconds).toFixed(0)}s`
     : " · lower controls submerged";
   if (water) water.textContent = `${Math.round(environmentState.waterLevel)}%${waterWarning}`;
-  if (wind) wind.textContent = `${Math.round(environmentState.windStrength)} km/h`;
+  if (wind) {
+    const directionLabel = environmentState.windDirection > 0 ? "→ East" : "← West";
+    wind.textContent = `${directionLabel} · ${Math.round(environmentState.windStrength)} km/h`;
+  }
   if (waterMeter) waterMeter.style.width = `${environmentState.waterLevel}%`;
   if (windMeter) windMeter.style.width = `${Math.min(100, environmentState.windStrength / 32 * 100)}%`;
   const objectiveStatus = document.getElementById("objective-status");
