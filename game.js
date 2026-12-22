@@ -69,15 +69,19 @@ class Gondola {
   }
 
   update(deltaSeconds) {
-    this.progress += this.direction * this.speed * deltaSeconds;
+    let nextProgress = this.progress + this.direction * this.speed * deltaSeconds;
 
-    if (this.progress > 1) {
-      this.progress = 1;
-      this.direction *= -1;
-    } else if (this.progress < 0) {
-      this.progress = 0;
-      this.direction *= -1;
+    while (nextProgress > 1 || nextProgress < 0) {
+      if (nextProgress > 1) {
+        nextProgress = 2 - nextProgress;
+        this.direction *= -1;
+      } else if (nextProgress < 0) {
+        nextProgress = -nextProgress;
+        this.direction *= -1;
+      }
     }
+
+    this.progress = Math.max(0, Math.min(1, nextProgress));
   }
 }
 
@@ -471,14 +475,17 @@ soundButton.addEventListener("click", () => {
   soundButton.textContent = `Sound: ${enabled ? "On" : "Off"}`;
 });
 
-function animateGondolas(timestamp) {
+function updateGondolas(timestamp) {
   const deltaSeconds = Math.min((timestamp - previousFrameTime) / 1000, 0.05);
   previousFrameTime = timestamp;
 
   if (gondolasRunning) {
     gondolaObjects.forEach((gondola) => gondola.update(deltaSeconds));
   }
+}
 
+function animateGondolas(timestamp) {
+  updateGondolas(timestamp);
   drawMountainScene();
   animationFrameId = requestAnimationFrame(animateGondolas);
 }
