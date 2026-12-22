@@ -238,6 +238,131 @@ h1 {
   background: var(--mint);
 }
 
+.rheostat-panel {
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid #ccd8d8;
+  border-radius: 14px;
+  background: var(--cream);
+}
+
+.rheostat-heading,
+.rheostat-title-row,
+.rheostat-input-row,
+.range-labels {
+  display: flex;
+  align-items: center;
+}
+
+.rheostat-heading,
+.rheostat-title-row {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rheostat-heading h2 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.keyboard-note {
+  margin: 0;
+  color: #68717a;
+  font-size: 0.78rem;
+  text-align: right;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  border: 1px solid #b9c2c5;
+  border-bottom-width: 3px;
+  border-radius: 4px;
+  background: #fff;
+  text-align: center;
+}
+
+.rheostat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.rheostat-control {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.68);
+}
+
+.rheostat-title-row > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rheostat-title-row output {
+  min-width: 58px;
+  border-radius: 999px;
+  padding: 5px 8px;
+  color: #fff;
+  background: var(--navy);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.control-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.control-dot.haul {
+  background: var(--orange);
+}
+
+.control-dot.return {
+  background: #52657a;
+}
+
+.rheostat-input-row {
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.rheostat-input-row input {
+  flex: 1;
+  min-width: 80px;
+  accent-color: var(--orange);
+}
+
+.resistance-button {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--navy);
+  border-radius: 7px;
+  color: var(--ink);
+  background: #fff;
+  font-size: 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.resistance-button:hover,
+.resistance-button:focus-visible {
+  color: #fff;
+  background: var(--navy);
+}
+
+.range-labels {
+  justify-content: space-between;
+  margin: 2px 42px 0;
+  color: #7a8189;
+  font-size: 0.68rem;
+}
+
 dialog {
   width: min(460px, calc(100% - 32px));
   border: 0;
@@ -285,6 +410,10 @@ dialog p:not(.eyebrow) {
   }
 
   .game-container {
+    grid-template-columns: 1fr;
+  }
+
+  .rheostat-grid {
     grid-template-columns: 1fr;
   }
 

@@ -17,6 +17,11 @@ let gondolasRunning = false;
 let animationFrameId = null;
 let previousFrameTime = 0;
 
+const cableResistance = {
+  "haul-cable": 50,
+  "return-cable": 50
+};
+
 const cableSystem = {
   supports: [
     { id: "lower-station", x: 82, type: "station" },
@@ -68,8 +73,8 @@ class Gondola {
     this.position.y = cablePosition.y;
   }
 
-  update(deltaSeconds) {
-    let nextProgress = this.progress + this.direction * this.speed * deltaSeconds;
+  update(deltaSeconds, speedMultiplier = 1) {
+    let nextProgress = this.progress + this.direction * this.speed * speedMultiplier * deltaSeconds;
 
     while (nextProgress > 1 || nextProgress < 0) {
       if (nextProgress > 1) {
@@ -480,7 +485,11 @@ function updateGondolas(timestamp) {
   previousFrameTime = timestamp;
 
   if (gondolasRunning) {
-    gondolaObjects.forEach((gondola) => gondola.update(deltaSeconds));
+    gondolaObjects.forEach((gondola) => {
+      const resistance = cableResistance[gondola.cableId] ?? 50;
+      const speedMultiplier = 1.5 - resistance / 100;
+      gondola.update(deltaSeconds, speedMultiplier);
+    });
   }
 }
 
@@ -489,5 +498,62 @@ function animateGondolas(timestamp) {
   drawMountainScene();
   animationFrameId = requestAnimationFrame(animateGondolas);
 }
+
+const resistanceControls = [
+  {
+    cableId: "haul-cable",
+    inputId: "haul-resistance",
+    outputId: "haul-resistance-value"
+  },
+  {
+    cableId: "return-cable",
+    inputId: "return-resistance",
+    outputId: "return-resistance-value"
+  }
+];
+
+function setCableResistance(cableId, value) {
+  const resistance = Math.max(0, Math.min(100, Number(value)));
+  cableResistance[cableId] = resistance;
+
+  const control = resistanceControls.find((item) => item.cableId === cableId);
+  if (!control) return;
+
+  const input = document.getElementById(control.inputId);
+  const output = document.getElementById(control.outputId);
+  input.value = String(resistance);
+  output.value = `${resistance} Ω`;
+  output.textContent = `${resistance} Ω`;
+  canvasStatus.textContent = `${cableId === "haul-cable" ? "Haul" : "Return"} resistance ${resistance} Ω`;
+}
+
+resistanceControls.forEach((control) => {
+  const input = document.getElementById(control.inputId);
+  input.addEventListener("input", () => setCableResistance(control.cableId, input.value));
+});
+
+document.querySelectorAll(".resistance-button").forEach((button) => {
+  button.addEventListener("click", () => {
+    const cableId = button.dataset.cable;
+    const change = Number(button.dataset.change);
+    setCableResistance(cableId, cableResistance[cableId] + change);
+  });
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLButtonElement) return;
+
+  const keyboardChanges = {
+    q: ["haul-cable", -5],
+    e: ["haul-cable", 5],
+    j: ["return-cable", -5],
+    l: ["return-cable", 5]
+  };
+  const action = keyboardChanges[event.key.toLowerCase()];
+  if (!action) return;
+
+  event.preventDefault();
+  setCableResistance(action[0], cableResistance[action[0]] + action[1]);
+});
 
 drawMountainScene();
