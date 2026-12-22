@@ -24,6 +24,10 @@ let isGameOver = false;
 let isLevelComplete = false;
 let elapsedSeconds = 0;
 let safeObjectiveSeconds = 0;
+let currentScore = 0;
+let successfulAdjustments = 0;
+let safeDistanceRewardAccumulator = 0;
+let lastObjectiveFailurePenalty = 0;
 let submergenceSignature = "";
 let currentLevel = 1;
 const levelObjectiveSeconds = { 1: 12, 2: 20, 3: 24, 4: 28, 5: 32 };
@@ -47,6 +51,20 @@ function completeLevel(level) {
     // Progress remains available for this session if storage is unavailable.
   }
   updateLevelSelection();
+}
+
+function resetScoreState() {
+  currentScore = 0;
+  successfulAdjustments = 0;
+  safeDistanceRewardAccumulator = 0;
+  lastObjectiveFailurePenalty = 0;
+  elapsedSeconds = 0;
+  safeObjectiveSeconds = 0;
+}
+
+function awardPoints(points) {
+  currentScore = Math.max(0, currentScore + points);
+  updateHud();
 }
 
 function saveLevelState(level) {
@@ -883,6 +901,7 @@ function closeInstructions() {
 
 startButton.addEventListener("click", () => {
   if (isGameOver || isLevelComplete) resetGondolas();
+  resetScoreState();
   elapsedSeconds = 0;
   safeObjectiveSeconds = 0;
   const levelConfiguration = levelConfigurations[currentLevel];
@@ -925,8 +944,7 @@ pauseButton.addEventListener("click", () => setPaused(!isPaused));
 
 restartButton.addEventListener("click", () => {
   resetGondolas();
-  elapsedSeconds = 0;
-  safeObjectiveSeconds = 0;
+  resetScoreState();
   isPaused = false;
   gondolasRunning = false;
   pauseButton.disabled = true;
@@ -1009,8 +1027,41 @@ function updateGondolas(timestamp) {
     });
     checkGondolaCollisions();
     updateLevelObjective(deltaSeconds);
+    awardSafeDistancePoints(deltaSeconds);
+    if (environmentState.waterLevel >= 100 && !isLevelComplete && !isGameOver) {
+      triggerObjectiveFailure("Water level reached the limit before completion.");
+    }
   }
   updateHud();
+}
+
+function triggerObjectiveFailure(message) {
+  if (isGameOver || isLevelComplete) return;
+  isGameOver = true;
+  gondolasRunning = false;
+  pauseButton.disabled = true;
+  awardPoints(-300);
+  lastObjectiveFailurePenalty = 300;
+  safeObjectiveSeconds = 0;
+  statusHeading.textContent = "Objective failed";
+  statusCopy.textContent = message;
+  startButton.textContent = "Retry Level";
+  canvasStatus.textContent = "Objective failed";
+  const hud = document.getElementById("collision-hud");
+  if (hud) {
+    hud.textContent = "Objective failed";
+    hud.className = "hud-danger";
+  }
+}
+
+function awardSafeDistancePoints(deltaSeconds) {
+  if (isGameOver || isLevelComplete || collisionWarningPairs.length > 0) return;
+  safeDistanceRewardAccumulator += deltaSeconds;
+  if (safeDistanceRewardAccumulator >= 1) {
+    const intervals = Math.floor(safeDistanceRewardAccumulator);
+    safeDistanceRewardAccumulator -= intervals;
+    awardPoints(intervals * (10 + currentLevel * 2));
+  }
 }
 
 function isNodeSubmerged(node) {
@@ -1047,6 +1098,7 @@ function updateLevelObjective(deltaSeconds) {
     gondolasRunning = false;
     pauseButton.disabled = true;
     completeLevel(currentLevel);
+    awardPoints(500 + currentLevel * 100 + Math.max(0, 120 - Math.floor(elapsedSeconds)));
     statusHeading.textContent = `Level ${currentLevel} complete`;
     statusCopy.textContent = "You maintained safe gondola separation.";
     startButton.textContent = "Play Again";
@@ -1113,6 +1165,8 @@ function triggerGameOver(first, second) {
   isGameOver = true;
   gondolasRunning = false;
   pauseButton.disabled = true;
+  awardPoints(-250);
+  lastObjectiveFailurePenalty = 250;
   safeObjectiveSeconds = 0;
   collisionWarningPairs = [{ gondolas: [first, second], distance: 0 }];
   statusHeading.textContent = "Line stopped";
@@ -1200,6 +1254,10 @@ function updateHud() {
   if (windMeter) windMeter.style.width = `${Math.min(100, environmentState.windStrength / 32 * 100)}%`;
   const objectiveStatus = document.getElementById("objective-status");
   const objectiveMeter = document.getElementById("objective-meter");
+  const scoreElement = document.getElementById("hud-score");
+  const adjustmentsElement = document.getElementById("hud-adjustments");
+  if (scoreElement) scoreElement.textContent = String(Math.round(currentScore)).padStart(4, "0");
+  if (adjustmentsElement) adjustmentsElement.textContent = String(successfulAdjustments);
   if (objectiveStatus) {
     objectiveStatus.textContent = `Level ${currentLevel}: ${Math.floor(safeObjectiveSeconds)} / ${levelObjectiveSeconds[currentLevel]} sec safe`;
   }
@@ -1231,7 +1289,11 @@ function setNodeResistance(nodeId, value) {
     canvasStatus.textContent = `${node.name} submerged and unavailable`;
     return;
   }
+  const previousResistance = node.resistance;
   node.resistance = clampResistance(value);
+  if (node.resistance === previousResistance) return;
+  successfulAdjustments += 1;
+  awardPoints(15);
   updateNodeHud(node);
   renderSelectedNode();
   const activeControl = document.querySelector(".selected-node-control");
@@ -1363,6 +1425,7 @@ function switchLevel(level) {
   saveLevelState(currentLevel);
   currentLevel = level;
   applyLevelConfiguration(level);
+  resetScoreState();
   resetGondolas();
   elapsedSeconds = 0;
   safeObjectiveSeconds = 0;
