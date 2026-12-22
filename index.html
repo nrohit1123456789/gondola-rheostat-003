@@ -8,13 +8,69 @@
 </head>
 <body>
   <main class="game-shell">
-    <h1>Gondola Rheostat</h1>
-    <div class="game-container">
-      <canvas id="game-canvas" width="960" height="540" aria-label="Gondola Rheostat game area">
-        Your browser does not support the HTML5 canvas element.
-      </canvas>
-    </div>
+    <nav class="top-nav" aria-label="Main navigation">
+      <button class="nav-button active" type="button" data-view="game">Game</button>
+      <button class="nav-button" type="button" id="about-button">About</button>
+      <button class="nav-button" type="button" id="sound-button" aria-pressed="false">Sound: Off</button>
+    </nav>
+
+    <header class="game-header">
+      <div>
+        <p class="eyebrow">Alpine control station</p>
+        <h1>Gondola Rheostat</h1>
+      </div>
+      <div class="header-actions">
+        <button class="button button-secondary" id="instructions-button" type="button">Instructions</button>
+        <button class="button button-primary" id="start-button" type="button">Start Game</button>
+      </div>
+    </header>
+
+    <section class="game-container" aria-label="Gondola Rheostat game">
+      <div class="canvas-column">
+        <div class="canvas-frame">
+          <canvas id="game-canvas" width="960" height="540" tabindex="0" aria-label="Gondola Rheostat game area">
+            Your browser does not support the HTML5 canvas element.
+          </canvas>
+          <div class="canvas-status" id="canvas-status">Ready at base station</div>
+        </div>
+      </div>
+
+      <aside class="info-panel" aria-label="Game information">
+        <p class="panel-label">Run status</p>
+        <h2 id="status-heading">Standby</h2>
+        <p id="status-copy">The mountain line is ready. Start when you are prepared.</p>
+
+        <dl class="stats">
+          <div>
+            <dt>Route</dt>
+            <dd>North Ridge</dd>
+          </div>
+          <div>
+            <dt>Altitude</dt>
+            <dd>2,140 m</dd>
+          </div>
+          <div>
+            <dt>Conditions</dt>
+            <dd>Clear</dd>
+          </div>
+        </dl>
+
+        <div class="legend">
+          <span><i class="legend-dot station"></i>Station</span>
+          <span><i class="legend-dot gondola"></i>Gondola</span>
+        </div>
+      </aside>
+    </section>
   </main>
+
+  <dialog id="instructions-dialog">
+    <button class="dialog-close" id="close-dialog" type="button" aria-label="Close instructions">×</button>
+    <p class="eyebrow">Before departure</p>
+    <h2>How to play</h2>
+    <p>Prepare the gondola route and watch the mountain conditions. Gameplay controls will be added here in the next stage.</p>
+    <button class="button button-primary" id="dialog-ok" type="button">Got it</button>
+  </dialog>
+
   <script src="game.js"></script>
 </body>
 </html>
