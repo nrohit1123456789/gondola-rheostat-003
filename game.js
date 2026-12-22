@@ -21,8 +21,9 @@ let isGameOver = false;
 let isLevelComplete = false;
 let elapsedSeconds = 0;
 let safeObjectiveSeconds = 0;
+let submergenceSignature = "";
 const levelOneObjectiveSeconds = 12;
-const environmentState = { waterLevel: 68, windStrength: 12 };
+const environmentState = { waterLevel: 18, windStrength: 12 };
 
 const collisionLimits = {
   safeSeparation: 72,
@@ -44,6 +45,8 @@ const controlNodes = [
     gondolaId: "gondola-alpha",
     level: 1,
     resistance: 50,
+    elevation: "lower",
+    submergeAt: 10,
     speedRange: { min: 0.09, max: 0.22 },
     movement: { scale: 1 }
   },
@@ -54,7 +57,21 @@ const controlNodes = [
     gondolaId: "gondola-beta",
     level: 1,
     resistance: 55,
+    elevation: "lower",
+    submergeAt: 20,
     speedRange: { min: 0.08, max: 0.20 },
+    movement: { scale: 1 }
+  },
+  {
+    id: "node-gamma",
+    name: "Ridge Return Node",
+    cableId: "return-cable",
+    gondolaId: "gondola-gamma",
+    level: 1,
+    resistance: 35,
+    elevation: "upper",
+    submergeAt: null,
+    speedRange: { min: 0.09, max: 0.27 },
     movement: { scale: 1 }
   }
 ];
@@ -154,7 +171,8 @@ class Gondola {
 
 const gondolaObjects = [
   new Gondola({ id: "gondola-alpha", cableId: "haul-cable", progress: 0.20, direction: 1, speed: 0.022 }),
-  new Gondola({ id: "gondola-beta", cableId: "haul-cable", progress: 0.68, direction: 1, speed: 0.016, size: { width: 50, height: 32 } })
+  new Gondola({ id: "gondola-beta", cableId: "haul-cable", progress: 0.68, direction: 1, speed: 0.016, size: { width: 50, height: 32 } }),
+  new Gondola({ id: "gondola-gamma", cableId: "return-cable", progress: 0.82, direction: -1, speed: 0.019 })
 ];
 
 const gondolaStartingState = gondolaObjects.map((gondola) => ({
@@ -469,6 +487,40 @@ function drawForeground(width, height) {
   }
 }
 
+function drawRisingWater(width, height) {
+  const surfaceY = height - (environmentState.waterLevel / 100) * (height - 330);
+  const waveOffset = Math.sin(elapsedSeconds * 2.2) * 3;
+
+  context.fillStyle = "rgba(65, 142, 170, 0.72)";
+  context.beginPath();
+  context.moveTo(0, surfaceY + waveOffset);
+  for (let x = 0; x <= width; x += 24) {
+    context.lineTo(x, surfaceY + Math.sin(x * 0.035 + elapsedSeconds * 2.2) * 3);
+  }
+  context.lineTo(width, height);
+  context.lineTo(0, height);
+  context.closePath();
+  context.fill();
+
+  context.strokeStyle = "rgba(220, 246, 248, 0.72)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(0, surfaceY + waveOffset);
+  for (let x = 0; x <= width; x += 24) {
+    context.lineTo(x, surfaceY + Math.sin(x * 0.035 + elapsedSeconds * 2.2) * 3);
+  }
+  context.stroke();
+
+  const submergedCount = controlNodes.filter(isNodeSubmerged).length;
+  if (submergedCount > 0) {
+    context.fillStyle = "rgba(169, 31, 50, 0.88)";
+    context.fillRect(12, 48, 250, 28);
+    context.fillStyle = "#ffffff";
+    context.font = "700 13px DM Sans, Arial";
+    context.fillText(`${submergedCount} lower control${submergedCount === 1 ? "" : "s"} submerged`, 22, 67);
+  }
+}
+
 function drawMountainScene() {
   if (!context) return;
 
@@ -506,6 +558,7 @@ function drawMountainScene() {
   });
 
   drawForeground(width, height);
+  drawRisingWater(width, height);
 
   if (isGameOver) {
     context.fillStyle = "rgba(23, 35, 59, 0.78)";
@@ -552,6 +605,8 @@ startButton.addEventListener("click", () => {
   if (isGameOver || isLevelComplete) resetGondolas();
   elapsedSeconds = 0;
   safeObjectiveSeconds = 0;
+  environmentState.waterLevel = 18;
+  submergenceSignature = "";
   statusHeading.textContent = "On the line";
   statusCopy.textContent = "The gondola run is ready. Gameplay systems can be connected here.";
   canvasStatus.textContent = "Gondola line ready";
@@ -593,8 +648,9 @@ function updateGondolas(timestamp) {
 
   if (gondolasRunning) {
     elapsedSeconds += deltaSeconds;
-    environmentState.waterLevel = Math.max(55, Math.min(82, 68 + Math.sin(elapsedSeconds * 0.12) * 4));
+    environmentState.waterLevel = Math.min(100, 18 + elapsedSeconds * 2.7);
     environmentState.windStrength = Math.max(4, Math.min(32, 12 + Math.sin(elapsedSeconds * 0.19) * 5));
+    updateSubmergedControls();
     gondolaObjects.forEach((gondola) => {
       const node = controlNodes.find((candidate) =>
         candidate.gondolaId === gondola.id
@@ -611,6 +667,25 @@ function updateGondolas(timestamp) {
     updateLevelObjective(deltaSeconds);
   }
   updateHud();
+}
+
+function isNodeSubmerged(node) {
+  return node.submergeAt !== null && elapsedSeconds >= node.submergeAt;
+}
+
+function updateSubmergedControls() {
+  const signature = controlNodes
+    .map((node) => `${node.id}:${isNodeSubmerged(node) ? "1" : "0"}`)
+    .join("|");
+  if (signature === submergenceSignature) return;
+
+  submergenceSignature = signature;
+  const selected = getSelectedNode();
+  if (isNodeSubmerged(selected)) {
+    selectedNodeId = controlNodes.find((node) => !isNodeSubmerged(node))?.id ?? selected.id;
+  }
+  renderControlNodes();
+  renderSelectedNode();
 }
 
 function updateLevelObjective(deltaSeconds) {
@@ -711,6 +786,8 @@ function resetGondolas() {
   isGameOver = false;
   isLevelComplete = false;
   safeObjectiveSeconds = 0;
+  environmentState.waterLevel = 18;
+  submergenceSignature = "";
   const hud = document.getElementById("collision-hud");
   if (hud) hud.textContent = "Safe separation";
   if (hud) hud.className = "hud-safe";
@@ -752,7 +829,14 @@ function updateHud() {
   const wind = document.getElementById("hud-wind");
   const waterMeter = document.getElementById("water-meter");
   const windMeter = document.getElementById("wind-meter");
-  if (water) water.textContent = `${Math.round(environmentState.waterLevel)}%`;
+  const nextSubmergence = controlNodes
+    .filter((node) => node.submergeAt !== null && !isNodeSubmerged(node))
+    .map((node) => node.submergeAt)
+    .sort((a, b) => a - b)[0];
+  const waterWarning = nextSubmergence !== undefined
+    ? ` · next submerge ${Math.max(0, nextSubmergence - elapsedSeconds).toFixed(0)}s`
+    : " · lower controls submerged";
+  if (water) water.textContent = `${Math.round(environmentState.waterLevel)}%${waterWarning}`;
   if (wind) wind.textContent = `${Math.round(environmentState.windStrength)} km/h`;
   if (waterMeter) waterMeter.style.width = `${environmentState.waterLevel}%`;
   if (windMeter) windMeter.style.width = `${Math.min(100, environmentState.windStrength / 32 * 100)}%`;
@@ -785,6 +869,10 @@ function updateNodeHud(node) {
 function setNodeResistance(nodeId, value) {
   const node = controlNodes.find((candidate) => candidate.id === nodeId);
   if (!node) return;
+  if (isNodeSubmerged(node)) {
+    canvasStatus.textContent = `${node.name} submerged and unavailable`;
+    return;
+  }
   node.resistance = clampResistance(value);
   updateNodeHud(node);
   renderSelectedNode();
@@ -799,12 +887,15 @@ function selectNode(nodeId) {
 
 function renderControlNodes() {
   const list = document.getElementById("control-node-list");
-  list.innerHTML = controlNodes.map((node) => `
-    <button class="control-node ${node.id === selectedNodeId ? "selected" : ""}" type="button" data-node-id="${node.id}" aria-pressed="${node.id === selectedNodeId}">
+  list.innerHTML = controlNodes.map((node) => {
+    const submerged = isNodeSubmerged(node);
+    return `
+    <button class="control-node ${node.id === selectedNodeId ? "selected" : ""}" type="button" data-node-id="${node.id}" aria-pressed="${node.id === selectedNodeId}" ${submerged ? "disabled" : ""}>
       <strong>${node.name}</strong>
-      <span>Level ${node.level} · ${node.resistance} Ω · ${node.gondolaId}</span>
+      <span>${submerged ? "SUBMERGED · unavailable" : `Level ${node.level} · ${node.resistance} Ω · ${node.gondolaId}`}</span>
     </button>
-  `).join("");
+  `;
+  }).join("");
 
   list.querySelectorAll(".control-node").forEach((button) => {
     button.addEventListener("click", () => selectNode(button.dataset.nodeId));
@@ -814,6 +905,7 @@ function renderControlNodes() {
 function renderSelectedNode() {
   const node = getSelectedNode();
   const speed = resistanceToSpeed(node.resistance, node);
+  const submerged = isNodeSubmerged(node);
   const panel = document.getElementById("selected-node-panel");
   panel.innerHTML = `
     <div class="selected-node-info">
@@ -822,6 +914,7 @@ function renderSelectedNode() {
       <p>Cable: ${node.cableId}</p>
       <p>Gondola: ${node.gondolaId}</p>
       <p>Calculated speed: ${speed.toFixed(3)} route/s</p>
+      ${submerged ? '<p><strong>SUBMERGED — control unavailable</strong></p>' : ""}
     </div>
     <div class="selected-node-control">
       <div class="rheostat-title-row">
@@ -829,9 +922,9 @@ function renderSelectedNode() {
         <output id="selected-resistance-value">${node.resistance} Ω</output>
       </div>
       <div class="rheostat-input-row">
-        <button class="resistance-button" type="button" data-change="-5" aria-label="Decrease selected node resistance">−</button>
-        <input id="selected-resistance" type="range" min="0" max="100" step="1" value="${node.resistance}" aria-label="${node.name} coil resistance">
-        <button class="resistance-button" type="button" data-change="5" aria-label="Increase selected node resistance">+</button>
+        <button class="resistance-button" type="button" data-change="-5" aria-label="Decrease selected node resistance" ${submerged ? "disabled" : ""}>−</button>
+        <input id="selected-resistance" type="range" min="0" max="100" step="1" value="${node.resistance}" aria-label="${node.name} coil resistance" ${submerged ? "disabled" : ""}>
+        <button class="resistance-button" type="button" data-change="5" aria-label="Increase selected node resistance" ${submerged ? "disabled" : ""}>+</button>
       </div>
       <div class="range-labels"><span>0 Ω</span><span>100 Ω</span></div>
     </div>
@@ -850,11 +943,11 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
     event.preventDefault();
     const node = getSelectedNode();
-    setNodeResistance(node.id, node.resistance - 5);
+    if (!isNodeSubmerged(node)) setNodeResistance(node.id, node.resistance - 5);
   } else if (event.key === "ArrowRight" || event.key === "ArrowUp") {
     event.preventDefault();
     const node = getSelectedNode();
-    setNodeResistance(node.id, node.resistance + 5);
+    if (!isNodeSubmerged(node)) setNodeResistance(node.id, node.resistance + 5);
   }
 });
 

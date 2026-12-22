@@ -528,6 +528,21 @@ kbd {
   box-shadow: 0 5px 14px rgba(237, 125, 49, 0.18);
 }
 
+.control-node:disabled,
+.resistance-button:disabled,
+.selected-node-control input:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+  filter: grayscale(1);
+}
+
+.control-node:disabled {
+  border-style: dashed;
+  background:
+    repeating-linear-gradient(-45deg, rgba(65, 142, 170, 0.12) 0 6px, transparent 6px 12px),
+    #eef3f3;
+}
+
 .control-node strong,
 .control-node span {
   display: block;
