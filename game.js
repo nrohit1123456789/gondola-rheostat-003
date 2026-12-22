@@ -18,6 +18,8 @@ let animationFrameId = null;
 let previousFrameTime = 0;
 let collisionWarningPairs = [];
 let isGameOver = false;
+let elapsedSeconds = 0;
+const environmentState = { waterLevel: 68, windStrength: 12 };
 
 const collisionLimits = {
   safeSeparation: 72,
@@ -544,6 +546,7 @@ function closeInstructions() {
 
 startButton.addEventListener("click", () => {
   if (isGameOver) resetGondolas();
+  elapsedSeconds = 0;
   statusHeading.textContent = "On the line";
   statusCopy.textContent = "The gondola run is ready. Gameplay systems can be connected here.";
   canvasStatus.textContent = "Gondola line ready";
@@ -583,6 +586,9 @@ function updateGondolas(timestamp) {
   previousFrameTime = timestamp;
 
   if (gondolasRunning) {
+    elapsedSeconds += deltaSeconds;
+    environmentState.waterLevel = Math.max(55, Math.min(82, 68 + Math.sin(elapsedSeconds * 0.12) * 4));
+    environmentState.windStrength = Math.max(4, Math.min(32, 12 + Math.sin(elapsedSeconds * 0.19) * 5));
     gondolaObjects.forEach((gondola) => {
       const node = controlNodes.find((candidate) =>
         candidate.gondolaId === gondola.id
@@ -597,6 +603,7 @@ function updateGondolas(timestamp) {
     });
     checkGondolaCollisions();
   }
+  updateHud();
 }
 
 function getNodeForGondola(gondola) {
@@ -644,6 +651,7 @@ function checkGondolaCollisions() {
     hud.textContent = warningPairs.length > 0
       ? `Warning · ${warningPairs.length} close pair`
       : "Safe separation";
+    hud.className = warningPairs.length > 0 ? "hud-warning" : "hud-safe";
   }
   if (canvasStatus) {
     canvasStatus.textContent = warningPairs.length > 0
@@ -662,6 +670,7 @@ function triggerGameOver(first, second) {
   startButton.textContent = "Restart Run";
   const hud = document.getElementById("collision-hud");
   if (hud) hud.textContent = "Collision · Game over";
+  if (hud) hud.className = "hud-danger";
   canvasStatus.textContent = "Game over: gondola separation lost";
 }
 
@@ -676,6 +685,49 @@ function resetGondolas() {
   isGameOver = false;
   const hud = document.getElementById("collision-hud");
   if (hud) hud.textContent = "Safe separation";
+  if (hud) hud.className = "hud-safe";
+}
+
+function formatElapsedTime(seconds) {
+  const wholeSeconds = Math.floor(seconds);
+  const minutes = Math.floor(wholeSeconds / 60);
+  const remainder = wholeSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+}
+
+function updateHud() {
+  const levelElement = document.getElementById("hud-level");
+  const timeElement = document.getElementById("hud-time");
+  const selectedElement = document.getElementById("hud-selected-node");
+  const node = getSelectedNode();
+  if (levelElement) levelElement.textContent = String(node.level);
+  if (timeElement) timeElement.textContent = formatElapsedTime(elapsedSeconds);
+  if (selectedElement) selectedElement.textContent = node.name;
+
+  const readouts = document.getElementById("hud-gondola-readouts");
+  if (readouts) {
+    readouts.innerHTML = controlNodes.map((controlNode) => {
+      const gondola = gondolaObjects.find((candidate) => candidate.id === controlNode.gondolaId);
+      const speed = resistanceToSpeed(controlNode.resistance, controlNode) * controlNode.movement.scale;
+      const direction = gondola ? (gondola.direction >= 0 ? "Forward" : "Reverse") : "Idle";
+      return `
+        <div class="hud-gondola-row">
+          <strong>${gondola?.id ?? controlNode.gondolaId}</strong>
+          <strong>${speed.toFixed(3)} route/s</strong>
+          <span>${controlNode.resistance} Ω · ${direction}</span>
+        </div>
+      `;
+    }).join("");
+  }
+
+  const water = document.getElementById("hud-water");
+  const wind = document.getElementById("hud-wind");
+  const waterMeter = document.getElementById("water-meter");
+  const windMeter = document.getElementById("wind-meter");
+  if (water) water.textContent = `${Math.round(environmentState.waterLevel)}%`;
+  if (wind) wind.textContent = `${Math.round(environmentState.windStrength)} km/h`;
+  if (waterMeter) waterMeter.style.width = `${environmentState.waterLevel}%`;
+  if (windMeter) windMeter.style.width = `${Math.min(100, environmentState.windStrength / 32 * 100)}%`;
 }
 
 function animateGondolas(timestamp) {
@@ -772,4 +824,5 @@ document.addEventListener("keydown", (event) => {
 
 renderControlNodes();
 renderSelectedNode();
+updateHud();
 drawMountainScene();
