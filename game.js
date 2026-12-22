@@ -23,7 +23,7 @@ let elapsedSeconds = 0;
 let safeObjectiveSeconds = 0;
 let submergenceSignature = "";
 const levelOneObjectiveSeconds = 12;
-const environmentState = { waterLevel: 18, windStrength: 12 };
+const environmentState = { waterLevel: 18, waterLevelVisual: 18, windStrength: 12 };
 
 const collisionLimits = {
   safeSeparation: 72,
@@ -487,29 +487,69 @@ function drawForeground(width, height) {
   }
 }
 
-function drawRisingWater(width, height) {
-  const surfaceY = height - (environmentState.waterLevel / 100) * (height - 330);
-  const waveOffset = Math.sin(elapsedSeconds * 2.2) * 3;
+function drawLowerControlLevers() {
+  const levers = [
+    { node: controlNodes[0], x: 170, y: 470 },
+    { node: controlNodes[1], x: 790, y: 470 }
+  ];
 
-  context.fillStyle = "rgba(65, 142, 170, 0.72)";
+  levers.forEach(({ node, x, y }) => {
+    const submerged = isNodeSubmerged(node);
+    context.save();
+    context.globalAlpha = submerged ? 0.2 : 1;
+    context.fillStyle = "#263956";
+    context.fillRect(x - 24, y + 18, 48, 8);
+    context.strokeStyle = "#263956";
+    context.lineWidth = 5;
+    context.beginPath();
+    context.moveTo(x, y + 18);
+    context.lineTo(x + (submerged ? 16 : 5), y - 18);
+    context.stroke();
+    context.fillStyle = submerged ? "#78939d" : "#ed7d31";
+    context.beginPath();
+    context.arc(x + (submerged ? 16 : 5), y - 18, 8, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  });
+}
+
+function drawRisingWater(width, height) {
+  const surfaceY = height - (environmentState.waterLevelVisual / 100) * (height - 330);
+  const waveOffset = Math.sin(elapsedSeconds * 2.2) * 3;
+  const waterGradient = context.createLinearGradient(0, surfaceY - 8, 0, height);
+  waterGradient.addColorStop(0, "rgba(179, 227, 232, 0.62)");
+  waterGradient.addColorStop(0.12, "rgba(65, 142, 170, 0.68)");
+  waterGradient.addColorStop(1, "rgba(31, 92, 126, 0.82)");
+
+  context.fillStyle = waterGradient;
   context.beginPath();
   context.moveTo(0, surfaceY + waveOffset);
   for (let x = 0; x <= width; x += 24) {
-    context.lineTo(x, surfaceY + Math.sin(x * 0.035 + elapsedSeconds * 2.2) * 3);
+    context.lineTo(x, surfaceY + Math.sin(x * 0.035 + elapsedSeconds * 2.2) * 4);
   }
   context.lineTo(width, height);
   context.lineTo(0, height);
   context.closePath();
   context.fill();
 
-  context.strokeStyle = "rgba(220, 246, 248, 0.72)";
+  context.strokeStyle = "rgba(231, 250, 250, 0.82)";
   context.lineWidth = 2;
   context.beginPath();
   context.moveTo(0, surfaceY + waveOffset);
   for (let x = 0; x <= width; x += 24) {
-    context.lineTo(x, surfaceY + Math.sin(x * 0.035 + elapsedSeconds * 2.2) * 3);
+    context.lineTo(x, surfaceY + Math.sin(x * 0.035 + elapsedSeconds * 2.2) * 4);
   }
   context.stroke();
+
+  context.fillStyle = "rgba(255, 255, 255, 0.38)";
+  for (let x = 18; x < width; x += 52) {
+    const bubbleY = height - ((elapsedSeconds * 18 + x * 0.71) % Math.max(35, height - surfaceY));
+    if (bubbleY > surfaceY + 8) {
+      context.beginPath();
+      context.arc(x + Math.sin(elapsedSeconds + x) * 5, bubbleY, 2 + (x % 3), 0, Math.PI * 2);
+      context.fill();
+    }
+  }
 
   const submergedCount = controlNodes.filter(isNodeSubmerged).length;
   if (submergedCount > 0) {
@@ -518,6 +558,20 @@ function drawRisingWater(width, height) {
     context.fillStyle = "#ffffff";
     context.font = "700 13px DM Sans, Arial";
     context.fillText(`${submergedCount} lower control${submergedCount === 1 ? "" : "s"} submerged`, 22, 67);
+  }
+
+  const upcoming = controlNodes
+    .filter((node) => node.submergeAt !== null && !isNodeSubmerged(node))
+    .map((node) => ({ node, remaining: node.submergeAt - elapsedSeconds }))
+    .filter((item) => item.remaining <= 3)
+    .sort((a, b) => a.remaining - b.remaining)[0];
+
+  if (upcoming) {
+    context.fillStyle = "rgba(245, 185, 66, 0.94)";
+    context.fillRect(width - 262, 14, 250, 32);
+    context.fillStyle = "#17233b";
+    context.font = "700 13px DM Sans, Arial";
+    context.fillText(`${upcoming.node.name} submerged in ${Math.max(0, Math.ceil(upcoming.remaining))}s`, width - 252, 35);
   }
 }
 
@@ -558,6 +612,7 @@ function drawMountainScene() {
   });
 
   drawForeground(width, height);
+  drawLowerControlLevers();
   drawRisingWater(width, height);
 
   if (isGameOver) {
@@ -606,6 +661,7 @@ startButton.addEventListener("click", () => {
   elapsedSeconds = 0;
   safeObjectiveSeconds = 0;
   environmentState.waterLevel = 18;
+  environmentState.waterLevelVisual = 18;
   submergenceSignature = "";
   statusHeading.textContent = "On the line";
   statusCopy.textContent = "The gondola run is ready. Gameplay systems can be connected here.";
@@ -649,6 +705,9 @@ function updateGondolas(timestamp) {
   if (gondolasRunning) {
     elapsedSeconds += deltaSeconds;
     environmentState.waterLevel = Math.min(100, 18 + elapsedSeconds * 2.7);
+    const smoothing = 1 - Math.exp(-deltaSeconds * 4);
+    environmentState.waterLevelVisual +=
+      (environmentState.waterLevel - environmentState.waterLevelVisual) * smoothing;
     environmentState.windStrength = Math.max(4, Math.min(32, 12 + Math.sin(elapsedSeconds * 0.19) * 5));
     updateSubmergedControls();
     gondolaObjects.forEach((gondola) => {
@@ -787,6 +846,7 @@ function resetGondolas() {
   isLevelComplete = false;
   safeObjectiveSeconds = 0;
   environmentState.waterLevel = 18;
+  environmentState.waterLevelVisual = 18;
   submergenceSignature = "";
   const hud = document.getElementById("collision-hud");
   if (hud) hud.textContent = "Safe separation";
