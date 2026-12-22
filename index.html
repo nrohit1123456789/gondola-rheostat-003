@@ -10,6 +10,7 @@
   <main class="game-shell">
     <nav class="top-nav" aria-label="Main navigation">
       <button class="nav-button active" type="button" data-view="game">Game</button>
+      <button class="nav-button" type="button" id="levels-button">Levels</button>
       <button class="nav-button" type="button" id="about-button">About</button>
       <button class="nav-button" type="button" id="sound-button" aria-pressed="false">Sound: Off</button>
     </nav>
@@ -104,6 +105,30 @@
       <div id="selected-node-panel" class="selected-node-panel" aria-live="polite"></div>
     </section>
   </main>
+
+  <dialog id="level-selection-screen" class="level-selection-screen">
+    <div class="level-screen-heading">
+      <div>
+        <p class="eyebrow">Tramway campaign</p>
+        <h2>Select Level</h2>
+      </div>
+      <button class="dialog-close" id="close-levels" type="button" aria-label="Close level selection">×</button>
+    </div>
+    <div class="level-card-grid">
+      <button class="level-card" type="button" data-level-card="1">
+        <span class="level-number">01</span>
+        <strong>Calm Tramway</strong>
+        <small>Beginner · 2 gondolas · 12 sec objective</small>
+        <em id="level-one-status">Available</em>
+      </button>
+      <button class="level-card locked" type="button" data-level-card="2" disabled>
+        <span class="level-number">02</span>
+        <strong>Rising Alpine Current</strong>
+        <small>Advanced · 5 gondolas · 20 sec objective</small>
+        <em id="level-two-status">Complete Level 1 to unlock</em>
+      </button>
+    </div>
+  </dialog>
 
   <dialog id="instructions-dialog">
     <button class="dialog-close" id="close-dialog" type="button" aria-label="Close instructions">×</button>

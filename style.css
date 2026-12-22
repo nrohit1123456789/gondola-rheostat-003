@@ -635,6 +635,73 @@ dialog p:not(.eyebrow) {
   line-height: 1.55;
 }
 
+.level-selection-screen {
+  width: min(720px, calc(100% - 32px));
+}
+
+.level-screen-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: start;
+}
+
+.level-screen-heading h2 {
+  margin: 0 0 18px;
+}
+
+.level-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.level-card {
+  display: grid;
+  gap: 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px;
+  color: var(--ink);
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.level-card:not(.locked):hover,
+.level-card:not(.locked):focus-visible {
+  border-color: var(--orange);
+  transform: translateY(-2px);
+}
+
+.level-card.locked {
+  cursor: not-allowed;
+  opacity: 0.55;
+  filter: grayscale(0.65);
+}
+
+.level-card .level-number {
+  color: var(--orange);
+  font: 800 1.8rem "Montserrat", Arial, sans-serif;
+}
+
+.level-card strong {
+  font-family: "Montserrat", Arial, sans-serif;
+}
+
+.level-card small,
+.level-card em {
+  color: #68717a;
+  font-size: 0.75rem;
+}
+
+.level-card em {
+  margin-top: 8px;
+  color: #2f7561;
+  font-style: normal;
+  font-weight: 700;
+}
+
 .dialog-close {
   float: right;
   width: 32px;
@@ -705,5 +772,9 @@ dialog p:not(.eyebrow) {
 
   .canvas-frame {
     border-width: 3px;
+  }
+
+  .level-card-grid {
+    grid-template-columns: 1fr;
   }
 }

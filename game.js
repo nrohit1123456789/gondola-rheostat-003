@@ -27,6 +27,43 @@ let safeObjectiveSeconds = 0;
 let submergenceSignature = "";
 let currentLevel = 1;
 const levelObjectiveSeconds = { 1: 12, 2: 20 };
+const levelProgress = {};
+let completedLevels = loadCompletedLevels();
+
+function loadCompletedLevels() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("gondola-rheostat-completed") ?? "[]");
+    return new Set(saved);
+  } catch {
+    return new Set();
+  }
+}
+
+function completeLevel(level) {
+  completedLevels.add(level);
+  try {
+    localStorage.setItem("gondola-rheostat-completed", JSON.stringify([...completedLevels]));
+  } catch {
+    // Progress remains available for this session if storage is unavailable.
+  }
+  updateLevelSelection();
+}
+
+function saveLevelState(level) {
+  levelProgress[level] = activeNodes().map((node) => ({
+    id: node.id,
+    resistance: node.resistance
+  }));
+}
+
+function restoreLevelState(level) {
+  const saved = levelProgress[level];
+  if (!saved) return;
+  saved.forEach((state) => {
+    const node = controlNodes.find((candidate) => candidate.id === state.id);
+    if (node) node.resistance = clampResistance(state.resistance);
+  });
+}
 const environmentState = {
   waterLevel: 18,
   waterLevelVisual: 18,
@@ -54,7 +91,7 @@ const controlNodes = [
     name: "West Haul Node",
     cableId: "haul-cable",
     gondolaId: "gondola-alpha",
-    level: 1,
+    level: [1, 2],
     resistance: 50,
     elevation: "lower",
     submergeAt: 10,
@@ -66,7 +103,7 @@ const controlNodes = [
     name: "East Haul Node",
     cableId: "haul-cable",
     gondolaId: "gondola-beta",
-    level: 1,
+    level: [1, 2],
     resistance: 55,
     elevation: "lower",
     submergeAt: 20,
@@ -111,10 +148,45 @@ const controlNodes = [
   }
 ];
 
+const levelConfigurations = {
+  1: {
+    name: "Calm Tramway",
+    objectiveSeconds: 12,
+    initialWater: 18,
+    waterRiseRate: 2.7,
+    windBase: 12,
+    resistances: { "node-alpha": 50, "node-beta": 55 },
+    gondolaPositions: { "gondola-alpha": 0.20, "gondola-beta": 0.68 }
+  },
+  2: {
+    name: "Rising Alpine Current",
+    objectiveSeconds: 20,
+    initialWater: 12,
+    waterRiseRate: 3.1,
+    windBase: 18,
+    resistances: {
+      "node-alpha": 45,
+      "node-beta": 60,
+      "node-gamma": 35,
+      "node-delta": 42,
+      "node-epsilon": 58
+    },
+    gondolaPositions: {
+      "gondola-alpha": 0.16,
+      "gondola-beta": 0.62,
+      "gondola-gamma": 0.82,
+      "gondola-delta": 0.44,
+      "gondola-epsilon": 0.38
+    }
+  }
+};
+
 let selectedNodeId = controlNodes[0].id;
 
 function activeNodes() {
-  return controlNodes.filter((node) => node.level === currentLevel);
+  return controlNodes.filter((node) =>
+    Array.isArray(node.level) ? node.level.includes(currentLevel) : node.level === currentLevel
+  );
 }
 
 function activeGondolas() {
@@ -123,7 +195,7 @@ function activeGondolas() {
 }
 
 function getSelectedNode() {
-  const selected = controlNodes.find((node) => node.id === selectedNodeId && node.level === currentLevel);
+  const selected = activeNodes().find((node) => node.id === selectedNodeId);
   return selected ?? activeNodes()[0];
 }
 
@@ -742,9 +814,10 @@ startButton.addEventListener("click", () => {
   if (isGameOver || isLevelComplete) resetGondolas();
   elapsedSeconds = 0;
   safeObjectiveSeconds = 0;
-  environmentState.waterLevel = 18;
-  environmentState.waterLevelVisual = 18;
-  environmentState.windStrength = 12;
+  const levelConfiguration = levelConfigurations[currentLevel];
+  environmentState.waterLevel = levelConfiguration.initialWater;
+  environmentState.waterLevelVisual = levelConfiguration.initialWater;
+  environmentState.windStrength = levelConfiguration.windBase;
   environmentState.windDirection = 1;
   environmentState.cableSway = 0;
   environmentState.cableSwayVelocity = 0;
@@ -820,7 +893,11 @@ function updateGondolas(timestamp) {
 
   if (gondolasRunning && !isPaused) {
     elapsedSeconds += deltaSeconds;
-    environmentState.waterLevel = Math.min(100, 18 + elapsedSeconds * 2.7);
+    const levelConfiguration = levelConfigurations[currentLevel];
+    environmentState.waterLevel = Math.min(
+      100,
+      levelConfiguration.initialWater + elapsedSeconds * levelConfiguration.waterRiseRate
+    );
     const smoothing = 1 - Math.exp(-deltaSeconds * 4);
     environmentState.waterLevelVisual +=
       (environmentState.waterLevel - environmentState.waterLevelVisual) * smoothing;
@@ -829,8 +906,10 @@ function updateGondolas(timestamp) {
       Math.sin(elapsedSeconds * 0.19) * 5 +
       Math.sin(elapsedSeconds * 0.47 + 1.3) * 3 +
       Math.max(0, Math.sin(elapsedSeconds * 0.09 - 0.8) * 4);
-    const levelWindMultiplier = currentLevel === 2 ? 1.28 : 1;
-    environmentState.windStrength = Math.max(4, Math.min(32, gust * levelWindMultiplier));
+    environmentState.windStrength = Math.max(
+      4,
+      Math.min(32, levelConfiguration.windBase + (gust - 12) * (currentLevel === 2 ? 1.28 : 1))
+    );
     const directionPhase = Math.sin(elapsedSeconds * 0.11);
     if (directionPhase > 0.82) environmentState.windDirection = 1;
     if (directionPhase < -0.82) environmentState.windDirection = -1;
@@ -895,6 +974,7 @@ function updateLevelObjective(deltaSeconds) {
     isLevelComplete = true;
     gondolasRunning = false;
     pauseButton.disabled = true;
+    completeLevel(currentLevel);
     statusHeading.textContent = `Level ${currentLevel} complete`;
     statusCopy.textContent = "You maintained safe gondola separation.";
     startButton.textContent = "Play Again";
@@ -983,9 +1063,10 @@ function resetGondolas() {
   isGameOver = false;
   isLevelComplete = false;
   safeObjectiveSeconds = 0;
-  environmentState.waterLevel = 18;
-  environmentState.waterLevelVisual = 18;
-  environmentState.windStrength = 12;
+  const levelConfiguration = levelConfigurations[currentLevel];
+  environmentState.waterLevel = levelConfiguration.initialWater;
+  environmentState.waterLevelVisual = levelConfiguration.initialWater;
+  environmentState.windStrength = levelConfiguration.windBase;
   environmentState.windDirection = 1;
   environmentState.cableSway = 0;
   environmentState.cableSwayVelocity = 0;
@@ -1007,7 +1088,7 @@ function updateHud() {
   const timeElement = document.getElementById("hud-time");
   const selectedElement = document.getElementById("hud-selected-node");
   const node = getSelectedNode();
-  if (levelElement) levelElement.textContent = String(node.level);
+  if (levelElement) levelElement.textContent = String(currentLevel);
   if (timeElement) timeElement.textContent = formatElapsedTime(elapsedSeconds);
   if (selectedElement) selectedElement.textContent = node.name;
 
@@ -1102,7 +1183,7 @@ function renderControlNodes() {
     return `
     <button class="control-node ${node.id === selectedNodeId ? "selected" : ""}" type="button" data-node-id="${node.id}" aria-pressed="${node.id === selectedNodeId}" ${submerged ? "disabled" : ""}>
       <strong>${node.name}</strong>
-      <span>${submerged ? "SUBMERGED · unavailable" : `Level ${node.level} · ${node.resistance} Ω · ${node.gondolaId}`}</span>
+      <span>${submerged ? "SUBMERGED · unavailable" : `Level ${currentLevel} · ${node.resistance} Ω · ${node.gondolaId}`}</span>
     </button>
   `;
   }).join("");
@@ -1120,7 +1201,7 @@ function renderSelectedNode() {
   panel.innerHTML = `
     <div class="selected-node-info">
       <h3>${node.name}</h3>
-      <p>Advanced level ${node.level}</p>
+      <p>${currentLevel === 1 ? "Beginner" : "Advanced"} level ${currentLevel}</p>
       <p>Cable: ${node.cableId}</p>
       <p>Gondola: ${node.gondolaId}</p>
       <p>Calculated speed: ${speed.toFixed(3)} route/s</p>
@@ -1181,8 +1262,35 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+function applyLevelConfiguration(level) {
+  const configuration = levelConfigurations[level];
+  activeNodes().forEach((node) => {
+    if (configuration.resistances[node.id] !== undefined) {
+      node.resistance = configuration.resistances[node.id];
+    }
+  });
+  restoreLevelState(level);
+  Object.entries(configuration.gondolaPositions).forEach(([gondolaId, progress]) => {
+    const gondola = gondolaObjects.find((candidate) => candidate.id === gondolaId);
+    if (gondola) {
+      gondola.progress = progress;
+      gondolaStartingState.find((state) => state.id === gondolaId).progress = progress;
+    }
+  });
+  environmentState.waterLevel = configuration.initialWater;
+  environmentState.waterLevelVisual = configuration.initialWater;
+  environmentState.windStrength = configuration.windBase;
+  environmentState.windDirection = 1;
+  environmentState.cableSway = 0;
+  environmentState.cableSwayVelocity = 0;
+}
+
 function switchLevel(level) {
+  const unlocked = level === 1 || completedLevels.has(level - 1);
+  if (!unlocked) return;
+  saveLevelState(currentLevel);
   currentLevel = level;
+  applyLevelConfiguration(level);
   resetGondolas();
   elapsedSeconds = 0;
   safeObjectiveSeconds = 0;
@@ -1210,6 +1318,45 @@ document.querySelectorAll(".level-button").forEach((button) => {
   button.addEventListener("click", () => switchLevel(Number(button.dataset.level)));
 });
 
+const levelsButton = document.getElementById("levels-button");
+const levelSelectionScreen = document.getElementById("level-selection-screen");
+const closeLevelsButton = document.getElementById("close-levels");
+
+function updateLevelSelection() {
+  [1, 2].forEach((level) => {
+    const card = document.querySelector(`[data-level-card="${level}"]`);
+    const status = document.getElementById(level === 1 ? "level-one-status" : "level-two-status");
+    const unlocked = level === 1 || completedLevels.has(level - 1);
+    if (card) {
+      card.disabled = !unlocked;
+      card.classList.toggle("locked", !unlocked);
+    }
+    if (status) {
+      status.textContent = completedLevels.has(level)
+        ? "Completed"
+        : unlocked ? "Available" : "Complete previous level to unlock";
+    }
+  });
+}
+
+function openLevelSelection() {
+  updateLevelSelection();
+  if (typeof levelSelectionScreen.showModal === "function") levelSelectionScreen.showModal();
+  else levelSelectionScreen.setAttribute("open", "");
+}
+
+levelsButton?.addEventListener("click", openLevelSelection);
+closeLevelsButton?.addEventListener("click", () => levelSelectionScreen.close());
+document.querySelectorAll("[data-level-card]").forEach((card) => {
+  card.addEventListener("click", () => {
+    const level = Number(card.dataset.levelCard);
+    switchLevel(level);
+    levelSelectionScreen.close();
+  });
+});
+
+updateLevelSelection();
+applyLevelConfiguration(currentLevel);
 renderControlNodes();
 renderSelectedNode();
 updateHud();
