@@ -18,7 +18,10 @@ let animationFrameId = null;
 let previousFrameTime = 0;
 let collisionWarningPairs = [];
 let isGameOver = false;
+let isLevelComplete = false;
 let elapsedSeconds = 0;
+let safeObjectiveSeconds = 0;
+const levelOneObjectiveSeconds = 12;
 const environmentState = { waterLevel: 68, windStrength: 12 };
 
 const collisionLimits = {
@@ -39,9 +42,9 @@ const controlNodes = [
     name: "West Haul Node",
     cableId: "haul-cable",
     gondolaId: "gondola-alpha",
-    level: 2,
+    level: 1,
     resistance: 50,
-    speedRange: { min: 0.10, max: 0.29 },
+    speedRange: { min: 0.09, max: 0.22 },
     movement: { scale: 1 }
   },
   {
@@ -49,19 +52,9 @@ const controlNodes = [
     name: "East Haul Node",
     cableId: "haul-cable",
     gondolaId: "gondola-beta",
-    level: 2,
-    resistance: 65,
-    speedRange: { min: 0.08, max: 0.24 },
-    movement: { scale: 1 }
-  },
-  {
-    id: "node-gamma",
-    name: "Return Loop Node",
-    cableId: "return-cable",
-    gondolaId: "gondola-gamma",
-    level: 2,
-    resistance: 35,
-    speedRange: { min: 0.09, max: 0.27 },
+    level: 1,
+    resistance: 55,
+    speedRange: { min: 0.08, max: 0.20 },
     movement: { scale: 1 }
   }
 ];
@@ -160,9 +153,8 @@ class Gondola {
 }
 
 const gondolaObjects = [
-  new Gondola({ id: "gondola-alpha", cableId: "haul-cable", progress: 0.18, direction: 1, speed: 0.022 }),
-  new Gondola({ id: "gondola-beta", cableId: "haul-cable", progress: 0.68, direction: 1, speed: 0.016, size: { width: 50, height: 32 } }),
-  new Gondola({ id: "gondola-gamma", cableId: "return-cable", progress: 0.82, direction: -1, speed: 0.019 })
+  new Gondola({ id: "gondola-alpha", cableId: "haul-cable", progress: 0.20, direction: 1, speed: 0.022 }),
+  new Gondola({ id: "gondola-beta", cableId: "haul-cable", progress: 0.68, direction: 1, speed: 0.016, size: { width: 50, height: 32 } })
 ];
 
 const gondolaStartingState = gondolaObjects.map((gondola) => ({
@@ -526,6 +518,18 @@ function drawMountainScene() {
     context.fillText("Safe gondola separation violated", width / 2, height / 2 + 28);
     context.textAlign = "left";
   }
+
+  if (isLevelComplete) {
+    context.fillStyle = "rgba(23, 35, 59, 0.78)";
+    context.fillRect(0, 0, width, height);
+    context.fillStyle = "#ffffff";
+    context.font = "800 42px Montserrat, Arial";
+    context.textAlign = "center";
+    context.fillText("LEVEL 1 COMPLETE", width / 2, height / 2 - 8);
+    context.font = "600 18px DM Sans, Arial";
+    context.fillText("Safe tramway operation achieved!", width / 2, height / 2 + 28);
+    context.textAlign = "left";
+  }
 }
 
 function openInstructions() {
@@ -545,13 +549,15 @@ function closeInstructions() {
 }
 
 startButton.addEventListener("click", () => {
-  if (isGameOver) resetGondolas();
+  if (isGameOver || isLevelComplete) resetGondolas();
   elapsedSeconds = 0;
+  safeObjectiveSeconds = 0;
   statusHeading.textContent = "On the line";
   statusCopy.textContent = "The gondola run is ready. Gameplay systems can be connected here.";
   canvasStatus.textContent = "Gondola line ready";
   startButton.textContent = "Restart Game";
   isGameOver = false;
+  isLevelComplete = false;
   collisionWarningPairs = [];
   gondolasRunning = true;
   previousFrameTime = performance.now();
@@ -602,8 +608,27 @@ function updateGondolas(timestamp) {
       if (cable) gondola.alignToCable(cable);
     });
     checkGondolaCollisions();
+    updateLevelObjective(deltaSeconds);
   }
   updateHud();
+}
+
+function updateLevelObjective(deltaSeconds) {
+  if (isGameOver || isLevelComplete) return;
+
+  if (collisionWarningPairs.length === 0) {
+    safeObjectiveSeconds = Math.min(levelOneObjectiveSeconds, safeObjectiveSeconds + deltaSeconds);
+  } else {
+    safeObjectiveSeconds = Math.max(0, safeObjectiveSeconds - deltaSeconds * 0.5);
+  }
+
+  if (safeObjectiveSeconds >= levelOneObjectiveSeconds) {
+    isLevelComplete = true;
+    gondolasRunning = false;
+    statusHeading.textContent = "Level complete";
+    statusCopy.textContent = "You maintained safe gondola separation.";
+    startButton.textContent = "Play Again";
+  }
 }
 
 function getNodeForGondola(gondola) {
@@ -664,6 +689,7 @@ function triggerGameOver(first, second) {
   if (isGameOver) return;
   isGameOver = true;
   gondolasRunning = false;
+  safeObjectiveSeconds = 0;
   collisionWarningPairs = [{ gondolas: [first, second], distance: 0 }];
   statusHeading.textContent = "Line stopped";
   statusCopy.textContent = `${first.id} and ${second.id} violated safe separation.`;
@@ -683,6 +709,8 @@ function resetGondolas() {
   });
   collisionWarningPairs = [];
   isGameOver = false;
+  isLevelComplete = false;
+  safeObjectiveSeconds = 0;
   const hud = document.getElementById("collision-hud");
   if (hud) hud.textContent = "Safe separation";
   if (hud) hud.className = "hud-safe";
@@ -728,6 +756,14 @@ function updateHud() {
   if (wind) wind.textContent = `${Math.round(environmentState.windStrength)} km/h`;
   if (waterMeter) waterMeter.style.width = `${environmentState.waterLevel}%`;
   if (windMeter) windMeter.style.width = `${Math.min(100, environmentState.windStrength / 32 * 100)}%`;
+  const objectiveStatus = document.getElementById("objective-status");
+  const objectiveMeter = document.getElementById("objective-meter");
+  if (objectiveStatus) {
+    objectiveStatus.textContent = `${Math.floor(safeObjectiveSeconds)} / ${levelOneObjectiveSeconds} sec safe`;
+  }
+  if (objectiveMeter) {
+    objectiveMeter.style.width = `${Math.min(100, safeObjectiveSeconds / levelOneObjectiveSeconds * 100)}%`;
+  }
 }
 
 function animateGondolas(timestamp) {

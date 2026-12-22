@@ -304,6 +304,21 @@ h1 {
   text-align: right;
 }
 
+.level-objective {
+  margin-top: 12px;
+  padding: 8px;
+  border: 1px solid rgba(237, 125, 49, 0.35);
+  border-radius: 8px;
+  background: #fff8ef;
+  font-size: 0.72rem;
+}
+
+.level-objective > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .environment-readouts {
   display: grid;
   gap: 8px;
