@@ -12,8 +12,11 @@ const soundButton = document.getElementById("sound-button");
 const statusHeading = document.getElementById("status-heading");
 const statusCopy = document.getElementById("status-copy");
 const canvasStatus = document.getElementById("canvas-status");
+const pauseButton = document.getElementById("pause-button");
+const restartButton = document.getElementById("restart-button");
 
 let gondolasRunning = false;
+let isPaused = false;
 let animationFrameId = null;
 let previousFrameTime = 0;
 let collisionWarningPairs = [];
@@ -712,12 +715,42 @@ startButton.addEventListener("click", () => {
   isGameOver = false;
   isLevelComplete = false;
   collisionWarningPairs = [];
+  isPaused = false;
+  pauseButton.textContent = "Pause";
+  pauseButton.disabled = false;
   gondolasRunning = true;
   previousFrameTime = performance.now();
   if (animationFrameId === null) {
     animationFrameId = requestAnimationFrame(animateGondolas);
   }
   canvas.focus();
+});
+
+function setPaused(paused) {
+  if (!gondolasRunning && !isPaused) return;
+  isPaused = paused;
+  pauseButton.textContent = paused ? "Resume" : "Pause";
+  pauseButton.setAttribute("aria-pressed", String(paused));
+  statusHeading.textContent = paused ? "Paused" : "On the line";
+  canvasStatus.textContent = paused ? "Run paused" : "Gondola line active";
+  previousFrameTime = performance.now();
+}
+
+pauseButton.addEventListener("click", () => setPaused(!isPaused));
+
+restartButton.addEventListener("click", () => {
+  resetGondolas();
+  elapsedSeconds = 0;
+  safeObjectiveSeconds = 0;
+  isPaused = false;
+  gondolasRunning = false;
+  pauseButton.disabled = true;
+  pauseButton.textContent = "Pause";
+  startButton.textContent = "Start Game";
+  statusHeading.textContent = "Standby";
+  statusCopy.textContent = "The mountain line is ready. Start when you are prepared.";
+  canvasStatus.textContent = "Run reset";
+  drawMountainScene();
 });
 
 instructionsButton.addEventListener("click", openInstructions);
@@ -744,7 +777,7 @@ function updateGondolas(timestamp) {
   const deltaSeconds = Math.min((timestamp - previousFrameTime) / 1000, 0.05);
   previousFrameTime = timestamp;
 
-  if (gondolasRunning) {
+  if (gondolasRunning && !isPaused) {
     elapsedSeconds += deltaSeconds;
     environmentState.waterLevel = Math.min(100, 18 + elapsedSeconds * 2.7);
     const smoothing = 1 - Math.exp(-deltaSeconds * 4);
@@ -818,6 +851,7 @@ function updateLevelObjective(deltaSeconds) {
   if (safeObjectiveSeconds >= levelOneObjectiveSeconds) {
     isLevelComplete = true;
     gondolasRunning = false;
+    pauseButton.disabled = true;
     statusHeading.textContent = "Level complete";
     statusCopy.textContent = "You maintained safe gondola separation.";
     startButton.textContent = "Play Again";
@@ -882,6 +916,7 @@ function triggerGameOver(first, second) {
   if (isGameOver) return;
   isGameOver = true;
   gondolasRunning = false;
+  pauseButton.disabled = true;
   safeObjectiveSeconds = 0;
   collisionWarningPairs = [{ gondolas: [first, second], distance: 0 }];
   statusHeading.textContent = "Line stopped";
@@ -995,6 +1030,10 @@ function updateNodeHud(node) {
 function setNodeResistance(nodeId, value) {
   const node = controlNodes.find((candidate) => candidate.id === nodeId);
   if (!node) return;
+  if (isPaused) {
+    canvasStatus.textContent = "Controls unavailable while paused";
+    return;
+  }
   if (isNodeSubmerged(node)) {
     canvasStatus.textContent = `${node.name} submerged and unavailable`;
     return;
@@ -1002,6 +1041,11 @@ function setNodeResistance(nodeId, value) {
   node.resistance = clampResistance(value);
   updateNodeHud(node);
   renderSelectedNode();
+  const activeControl = document.querySelector(".selected-node-control");
+  if (activeControl) {
+    activeControl.classList.add("activated");
+    setTimeout(() => activeControl.classList.remove("activated"), 180);
+  }
   canvasStatus.textContent = `${node.name}: ${node.resistance} Ω`;
 }
 
@@ -1065,7 +1109,27 @@ function renderSelectedNode() {
 }
 
 document.addEventListener("keydown", (event) => {
+  if (event.code === "Space") {
+    event.preventDefault();
+    if (gondolasRunning) setPaused(!isPaused);
+    return;
+  }
+  if (event.key.toLowerCase() === "r") {
+    event.preventDefault();
+    restartButton.click();
+    return;
+  }
   if (event.target instanceof HTMLInputElement) return;
+  const nodeIndex = Number(event.key) - 1;
+  if (nodeIndex >= 0 && nodeIndex < controlNodes.length) {
+    const node = controlNodes[nodeIndex];
+    if (!isNodeSubmerged(node) && !isPaused) {
+      event.preventDefault();
+      selectNode(node.id);
+    }
+    return;
+  }
+  if (isPaused) return;
   if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
     event.preventDefault();
     const node = getSelectedNode();
