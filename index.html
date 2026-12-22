@@ -73,45 +73,13 @@
     <section class="rheostat-panel" aria-labelledby="rheostat-title">
       <div class="rheostat-heading">
         <div>
-          <p class="eyebrow">Sheave controls</p>
-          <h2 id="rheostat-title">Cable Rheostats</h2>
+          <p class="eyebrow">Advanced tramway controls</p>
+          <h2 id="rheostat-title">Control Nodes</h2>
         </div>
-        <p class="keyboard-note">Keyboard: <kbd>Q</kbd>/<kbd>E</kbd> haul · <kbd>J</kbd>/<kbd>L</kbd> return</p>
+        <p class="keyboard-note">Select a node, then use <kbd>−</kbd>/<kbd>+</kbd> or arrow keys</p>
       </div>
-
-      <div class="rheostat-grid">
-        <div class="rheostat-control" data-cable="haul-cable">
-          <div class="rheostat-title-row">
-            <div>
-              <span class="control-dot haul"></span>
-              <strong>Haul Cable</strong>
-            </div>
-            <output id="haul-resistance-value" for="haul-resistance">50 Ω</output>
-          </div>
-          <div class="rheostat-input-row">
-            <button class="resistance-button" type="button" data-cable="haul-cable" data-change="-5" aria-label="Decrease haul cable resistance">−</button>
-            <input id="haul-resistance" type="range" min="0" max="100" step="1" value="50" aria-label="Haul cable coil resistance">
-            <button class="resistance-button" type="button" data-cable="haul-cable" data-change="5" aria-label="Increase haul cable resistance">+</button>
-          </div>
-          <div class="range-labels"><span>0 Ω</span><span>100 Ω</span></div>
-        </div>
-
-        <div class="rheostat-control" data-cable="return-cable">
-          <div class="rheostat-title-row">
-            <div>
-              <span class="control-dot return"></span>
-              <strong>Return Cable</strong>
-            </div>
-            <output id="return-resistance-value" for="return-resistance">50 Ω</output>
-          </div>
-          <div class="rheostat-input-row">
-            <button class="resistance-button" type="button" data-cable="return-cable" data-change="-5" aria-label="Decrease return cable resistance">−</button>
-            <input id="return-resistance" type="range" min="0" max="100" step="1" value="50" aria-label="Return cable coil resistance">
-            <button class="resistance-button" type="button" data-cable="return-cable" data-change="5" aria-label="Increase return cable resistance">+</button>
-          </div>
-          <div class="range-labels"><span>0 Ω</span><span>100 Ω</span></div>
-        </div>
-      </div>
+      <div id="control-node-list" class="control-node-list" aria-label="Available control nodes"></div>
+      <div id="selected-node-panel" class="selected-node-panel" aria-live="polite"></div>
     </section>
   </main>
 

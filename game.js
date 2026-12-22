@@ -17,11 +17,6 @@ let gondolasRunning = false;
 let animationFrameId = null;
 let previousFrameTime = 0;
 
-const cableResistance = {
-  "haul-cable": 50,
-  "return-cable": 50
-};
-
 const rheostatLimits = {
   resistanceMin: 0,
   resistanceMax: 100,
@@ -29,14 +24,50 @@ const rheostatLimits = {
   speedMax: 0.32
 };
 
-function resistanceToSpeed(resistance) {
+const controlNodes = [
+  {
+    id: "node-alpha",
+    name: "West Haul Node",
+    cableId: "haul-cable",
+    gondolaId: "gondola-alpha",
+    level: 2,
+    resistance: 50,
+    speedRange: { min: 0.10, max: 0.29 },
+    movement: { scale: 1 }
+  },
+  {
+    id: "node-beta",
+    name: "East Haul Node",
+    cableId: "haul-cable",
+    gondolaId: "gondola-beta",
+    level: 2,
+    resistance: 65,
+    speedRange: { min: 0.08, max: 0.24 },
+    movement: { scale: 1 }
+  },
+  {
+    id: "node-gamma",
+    name: "Return Loop Node",
+    cableId: "return-cable",
+    gondolaId: "gondola-gamma",
+    level: 2,
+    resistance: 35,
+    speedRange: { min: 0.09, max: 0.27 },
+    movement: { scale: 1 }
+  }
+];
+
+let selectedNodeId = controlNodes[0].id;
+
+function resistanceToSpeed(resistance, node) {
   const safeResistance = clampResistance(resistance);
   const resistanceRatio =
     (safeResistance - rheostatLimits.resistanceMin) /
     (rheostatLimits.resistanceMax - rheostatLimits.resistanceMin);
-  const calculatedSpeed =
-    rheostatLimits.speedMax -
-    resistanceRatio * (rheostatLimits.speedMax - rheostatLimits.speedMin);
+  const speedRange = node?.speedRange ?? rheostatLimits;
+  const maxSpeed = speedRange.max ?? rheostatLimits.speedMax;
+  const minSpeed = speedRange.min ?? rheostatLimits.speedMin;
+  const calculatedSpeed = maxSpeed - resistanceRatio * (maxSpeed - minSpeed);
 
   return Math.max(rheostatLimits.speedMin, Math.min(rheostatLimits.speedMax, calculatedSpeed));
 }
@@ -515,8 +546,12 @@ function updateGondolas(timestamp) {
 
   if (gondolasRunning) {
     gondolaObjects.forEach((gondola) => {
-      const resistance = cableResistance[gondola.cableId] ?? 50;
-      gondola.update(deltaSeconds, resistanceToSpeed(resistance));
+      const node = controlNodes.find((candidate) =>
+        candidate.gondolaId === gondola.id
+      );
+      if (!node) return;
+      const nodeSpeed = resistanceToSpeed(node.resistance, node) * node.movement.scale;
+      gondola.update(deltaSeconds, nodeSpeed);
     });
   }
 }
@@ -527,65 +562,92 @@ function animateGondolas(timestamp) {
   animationFrameId = requestAnimationFrame(animateGondolas);
 }
 
-const resistanceControls = [
-  {
-    cableId: "haul-cable",
-    inputId: "haul-resistance",
-    outputId: "haul-resistance-value"
-  },
-  {
-    cableId: "return-cable",
-    inputId: "return-resistance",
-    outputId: "return-resistance-value"
-  }
-];
-
-function setCableResistance(cableId, value) {
-  const resistance = clampResistance(value);
-  cableResistance[cableId] = resistance;
-
-  const control = resistanceControls.find((item) => item.cableId === cableId);
-  if (!control) return;
-
-  const input = document.getElementById(control.inputId);
-  const output = document.getElementById(control.outputId);
-  input.value = String(resistance);
-  output.value = `${resistance} Ω`;
-  output.textContent = `${resistance} Ω`;
-  const speed = resistanceToSpeed(resistance);
-  const hud = document.getElementById(cableId === "haul-cable" ? "haul-hud" : "return-hud");
-  if (hud) hud.textContent = `${resistance} Ω · ${speed.toFixed(3)} route/s`;
-  canvasStatus.textContent = `${cableId === "haul-cable" ? "Haul" : "Return"} resistance ${resistance} Ω`;
+function getSelectedNode() {
+  return controlNodes.find((node) => node.id === selectedNodeId) ?? controlNodes[0];
 }
 
-resistanceControls.forEach((control) => {
-  const input = document.getElementById(control.inputId);
-  input.addEventListener("input", () => setCableResistance(control.cableId, input.value));
-});
+function updateNodeHud(node) {
+  const speed = resistanceToSpeed(node.resistance, node);
+  const hud = document.getElementById(node.cableId === "haul-cable" ? "haul-hud" : "return-hud");
+  if (hud) hud.textContent = `${node.name}: ${node.resistance} Ω · ${speed.toFixed(3)} route/s`;
+}
 
-document.querySelectorAll(".resistance-button").forEach((button) => {
-  button.addEventListener("click", () => {
-    const cableId = button.dataset.cable;
-    const change = Number(button.dataset.change);
-    setCableResistance(cableId, cableResistance[cableId] + change);
+function setNodeResistance(nodeId, value) {
+  const node = controlNodes.find((candidate) => candidate.id === nodeId);
+  if (!node) return;
+  node.resistance = clampResistance(value);
+  updateNodeHud(node);
+  renderSelectedNode();
+  canvasStatus.textContent = `${node.name}: ${node.resistance} Ω`;
+}
+
+function selectNode(nodeId) {
+  selectedNodeId = nodeId;
+  renderControlNodes();
+  renderSelectedNode();
+}
+
+function renderControlNodes() {
+  const list = document.getElementById("control-node-list");
+  list.innerHTML = controlNodes.map((node) => `
+    <button class="control-node ${node.id === selectedNodeId ? "selected" : ""}" type="button" data-node-id="${node.id}" aria-pressed="${node.id === selectedNodeId}">
+      <strong>${node.name}</strong>
+      <span>Level ${node.level} · ${node.resistance} Ω · ${node.gondolaId}</span>
+    </button>
+  `).join("");
+
+  list.querySelectorAll(".control-node").forEach((button) => {
+    button.addEventListener("click", () => selectNode(button.dataset.nodeId));
   });
-});
+}
+
+function renderSelectedNode() {
+  const node = getSelectedNode();
+  const speed = resistanceToSpeed(node.resistance, node);
+  const panel = document.getElementById("selected-node-panel");
+  panel.innerHTML = `
+    <div class="selected-node-info">
+      <h3>${node.name}</h3>
+      <p>Advanced level ${node.level}</p>
+      <p>Cable: ${node.cableId}</p>
+      <p>Gondola: ${node.gondolaId}</p>
+      <p>Calculated speed: ${speed.toFixed(3)} route/s</p>
+    </div>
+    <div class="selected-node-control">
+      <div class="rheostat-title-row">
+        <strong>Coil resistance</strong>
+        <output id="selected-resistance-value">${node.resistance} Ω</output>
+      </div>
+      <div class="rheostat-input-row">
+        <button class="resistance-button" type="button" data-change="-5" aria-label="Decrease selected node resistance">−</button>
+        <input id="selected-resistance" type="range" min="0" max="100" step="1" value="${node.resistance}" aria-label="${node.name} coil resistance">
+        <button class="resistance-button" type="button" data-change="5" aria-label="Increase selected node resistance">+</button>
+      </div>
+      <div class="range-labels"><span>0 Ω</span><span>100 Ω</span></div>
+    </div>
+  `;
+
+  const input = panel.querySelector("#selected-resistance");
+  input.addEventListener("input", () => setNodeResistance(node.id, input.value));
+  panel.querySelectorAll(".resistance-button").forEach((button) => {
+    button.addEventListener("click", () => setNodeResistance(node.id, node.resistance + Number(button.dataset.change)));
+  });
+  updateNodeHud(node);
+}
 
 document.addEventListener("keydown", (event) => {
-  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLButtonElement) return;
-
-  const keyboardChanges = {
-    q: ["haul-cable", -5],
-    e: ["haul-cable", 5],
-    j: ["return-cable", -5],
-    l: ["return-cable", 5]
-  };
-  const action = keyboardChanges[event.key.toLowerCase()];
-  if (!action) return;
-
-  event.preventDefault();
-  setCableResistance(action[0], cableResistance[action[0]] + action[1]);
+  if (event.target instanceof HTMLInputElement) return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
+    event.preventDefault();
+    const node = getSelectedNode();
+    setNodeResistance(node.id, node.resistance - 5);
+  } else if (event.key === "ArrowRight" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const node = getSelectedNode();
+    setNodeResistance(node.id, node.resistance + 5);
+  }
 });
 
-resistanceControls.forEach((control) => setCableResistance(control.cableId, cableResistance[control.cableId]));
+renderControlNodes();
+renderSelectedNode();
 drawMountainScene();
