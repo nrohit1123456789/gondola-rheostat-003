@@ -26,7 +26,7 @@ let elapsedSeconds = 0;
 let safeObjectiveSeconds = 0;
 let submergenceSignature = "";
 let currentLevel = 1;
-const levelObjectiveSeconds = { 1: 12, 2: 20 };
+const levelObjectiveSeconds = { 1: 12, 2: 20, 3: 24, 4: 28, 5: 32 };
 const levelProgress = {};
 let completedLevels = loadCompletedLevels();
 
@@ -91,7 +91,7 @@ const controlNodes = [
     name: "West Haul Node",
     cableId: "haul-cable",
     gondolaId: "gondola-alpha",
-    level: [1, 2],
+    level: [1, 2, 3, 4, 5],
     resistance: 50,
     elevation: "lower",
     submergeAt: 10,
@@ -103,7 +103,7 @@ const controlNodes = [
     name: "East Haul Node",
     cableId: "haul-cable",
     gondolaId: "gondola-beta",
-    level: [1, 2],
+    level: [1, 2, 3, 4, 5],
     resistance: 55,
     elevation: "lower",
     submergeAt: 20,
@@ -115,7 +115,7 @@ const controlNodes = [
     name: "Ridge Return Node",
     cableId: "return-cable",
     gondolaId: "gondola-gamma",
-    level: 2,
+    level: [2, 3, 4, 5],
     resistance: 35,
     elevation: "upper",
     submergeAt: null,
@@ -127,7 +127,7 @@ const controlNodes = [
     name: "Mid Haul Node",
     cableId: "haul-cable",
     gondolaId: "gondola-delta",
-    level: 2,
+    level: [2, 3, 4, 5],
     resistance: 42,
     elevation: "lower",
     submergeAt: 30,
@@ -139,12 +139,36 @@ const controlNodes = [
     name: "Upper Return Node",
     cableId: "return-cable",
     gondolaId: "gondola-epsilon",
-    level: 2,
+    level: [2, 3, 4, 5],
     resistance: 58,
     elevation: "upper",
     submergeAt: null,
     speedRange: { min: 0.10, max: 0.30 },
     movement: { scale: 1.1 }
+  },
+  {
+    id: "node-zeta",
+    name: "Traffic Haul Node",
+    cableId: "haul-cable",
+    gondolaId: "gondola-zeta",
+    level: [3, 4, 5],
+    resistance: 48,
+    elevation: "lower",
+    submergeAt: 20,
+    speedRange: { min: 0.11, max: 0.31 },
+    movement: { scale: 1.12 }
+  },
+  {
+    id: "node-eta",
+    name: "Storm Return Node",
+    cableId: "return-cable",
+    gondolaId: "gondola-eta",
+    level: [4, 5],
+    resistance: 52,
+    elevation: "upper",
+    submergeAt: null,
+    speedRange: { min: 0.11, max: 0.31 },
+    movement: { scale: 1.15 }
   }
 ];
 
@@ -177,6 +201,51 @@ const levelConfigurations = {
       "gondola-gamma": 0.82,
       "gondola-delta": 0.44,
       "gondola-epsilon": 0.38
+    }
+  },
+  3: {
+    name: "High Traffic",
+    objectiveSeconds: 24,
+    initialWater: 18,
+    waterRiseRate: 3.3,
+    windBase: 20,
+    resistances: {
+      "node-alpha": 48, "node-beta": 52, "node-gamma": 40,
+      "node-delta": 46, "node-epsilon": 54, "node-zeta": 50
+    },
+    gondolaPositions: {
+      "gondola-alpha": 0.12, "gondola-beta": 0.58, "gondola-gamma": 0.78,
+      "gondola-delta": 0.38, "gondola-epsilon": 0.30, "gondola-zeta": 0.72
+    }
+  },
+  4: {
+    name: "Storm Current",
+    objectiveSeconds: 28,
+    initialWater: 10,
+    waterRiseRate: 4.1,
+    windBase: 25,
+    resistances: {
+      "node-alpha": 44, "node-beta": 58, "node-gamma": 38,
+      "node-delta": 50, "node-epsilon": 52, "node-zeta": 46, "node-eta": 56
+    },
+    gondolaPositions: {
+      "gondola-alpha": 0.10, "gondola-beta": 0.55, "gondola-gamma": 0.76,
+      "gondola-delta": 0.34, "gondola-epsilon": 0.25, "gondola-zeta": 0.68, "gondola-eta": 0.48
+    }
+  },
+  5: {
+    name: "Master Tramway",
+    objectiveSeconds: 32,
+    initialWater: 8,
+    waterRiseRate: 4.6,
+    windBase: 28,
+    resistances: {
+      "node-alpha": 40, "node-beta": 62, "node-gamma": 34,
+      "node-delta": 48, "node-epsilon": 55, "node-zeta": 44, "node-eta": 60
+    },
+    gondolaPositions: {
+      "gondola-alpha": 0.08, "gondola-beta": 0.52, "gondola-gamma": 0.72,
+      "gondola-delta": 0.30, "gondola-epsilon": 0.20, "gondola-zeta": 0.64, "gondola-eta": 0.44
     }
   }
 };
@@ -295,7 +364,9 @@ const gondolaObjects = [
   new Gondola({ id: "gondola-beta", cableId: "haul-cable", progress: 0.68, direction: 1, speed: 0.016, size: { width: 50, height: 32 } }),
   new Gondola({ id: "gondola-gamma", cableId: "return-cable", progress: 0.82, direction: -1, speed: 0.019 }),
   new Gondola({ id: "gondola-delta", cableId: "haul-cable", progress: 0.44, direction: 1, speed: 0.020 }),
-  new Gondola({ id: "gondola-epsilon", cableId: "return-cable", progress: 0.38, direction: -1, speed: 0.021 })
+  new Gondola({ id: "gondola-epsilon", cableId: "return-cable", progress: 0.38, direction: -1, speed: 0.021 }),
+  new Gondola({ id: "gondola-zeta", cableId: "haul-cable", progress: 0.54, direction: 1, speed: 0.023 }),
+  new Gondola({ id: "gondola-eta", cableId: "return-cable", progress: 0.12, direction: -1, speed: 0.024 })
 ];
 
 const gondolaStartingState = gondolaObjects.map((gondola) => ({
@@ -906,9 +977,10 @@ function updateGondolas(timestamp) {
       Math.sin(elapsedSeconds * 0.19) * 5 +
       Math.sin(elapsedSeconds * 0.47 + 1.3) * 3 +
       Math.max(0, Math.sin(elapsedSeconds * 0.09 - 0.8) * 4);
+    const windDifficulty = 1 + Math.max(0, currentLevel - 1) * 0.14;
     environmentState.windStrength = Math.max(
       4,
-      Math.min(32, levelConfiguration.windBase + (gust - 12) * (currentLevel === 2 ? 1.28 : 1))
+      Math.min(32, levelConfiguration.windBase + (gust - 12) * windDifficulty)
     );
     const directionPhase = Math.sin(elapsedSeconds * 0.11);
     if (directionPhase > 0.82) environmentState.windDirection = 1;
@@ -1323,9 +1395,16 @@ const levelSelectionScreen = document.getElementById("level-selection-screen");
 const closeLevelsButton = document.getElementById("close-levels");
 
 function updateLevelSelection() {
-  [1, 2].forEach((level) => {
+  [1, 2, 3, 4, 5].forEach((level) => {
     const card = document.querySelector(`[data-level-card="${level}"]`);
-    const status = document.getElementById(level === 1 ? "level-one-status" : "level-two-status");
+    const statusNames = {
+      1: "level-one-status",
+      2: "level-two-status",
+      3: "level-three-status",
+      4: "level-four-status",
+      5: "level-five-status"
+    };
+    const status = document.getElementById(statusNames[level]);
     const unlocked = level === 1 || completedLevels.has(level - 1);
     if (card) {
       card.disabled = !unlocked;
@@ -1335,6 +1414,11 @@ function updateLevelSelection() {
       status.textContent = completedLevels.has(level)
         ? "Completed"
         : unlocked ? "Available" : "Complete previous level to unlock";
+    }
+    const selectorButton = document.querySelector(`.level-button[data-level="${level}"]`);
+    if (selectorButton) {
+      selectorButton.disabled = !unlocked;
+      selectorButton.title = unlocked ? `Play Level ${level}` : "Complete the previous level to unlock";
     }
   });
 }
