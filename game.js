@@ -395,26 +395,36 @@ const gondolaStartingState = gondolaObjects.map((gondola) => ({
 
 function drawSky(width, height) {
   const sky = context.createLinearGradient(0, 0, 0, height);
-  sky.addColorStop(0, "#64a8cb");
-  sky.addColorStop(0.68, "#c9e3e8");
+  sky.addColorStop(0, "#65afd1");
+  sky.addColorStop(0.64, "#c8e3e8");
   sky.addColorStop(1, "#edf1df");
   context.fillStyle = sky;
   context.fillRect(0, 0, width, height);
 
-  context.fillStyle = "rgba(255, 248, 194, 0.9)";
+  const sunGlow = context.createRadialGradient(820, 78, 8, 820, 78, 70);
+  sunGlow.addColorStop(0, "rgba(255, 249, 190, 0.95)");
+  sunGlow.addColorStop(0.45, "rgba(255, 248, 194, 0.32)");
+  sunGlow.addColorStop(1, "rgba(255, 248, 194, 0)");
+  context.fillStyle = sunGlow;
   context.beginPath();
-  context.arc(820, 78, 38, 0, Math.PI * 2);
+  context.arc(820, 78, 70, 0, Math.PI * 2);
   context.fill();
 }
 
 function drawCloud(x, y, scale = 1) {
-  context.fillStyle = "rgba(255, 255, 255, 0.78)";
+  const drift = (elapsedSeconds * 5.5) % (canvas.width + 180);
+  x = (x + drift - 90) % (canvas.width + 180) - 90;
+  y += Math.sin(elapsedSeconds * 0.35 + x * 0.01) * 2;
+  context.fillStyle = "rgba(255, 255, 255, 0.72)";
+  context.shadowColor = "rgba(38, 57, 86, 0.12)";
+  context.shadowBlur = 8;
   context.beginPath();
   context.arc(x, y, 18 * scale, 0, Math.PI * 2);
   context.arc(x + 24 * scale, y - 8 * scale, 25 * scale, 0, Math.PI * 2);
   context.arc(x + 53 * scale, y, 19 * scale, 0, Math.PI * 2);
   context.fill();
   context.fillRect(x - 2 * scale, y, 57 * scale, 18 * scale);
+  context.shadowBlur = 0;
 }
 
 function drawMountain(x, baseY, width, height, fill, snow = true) {
@@ -685,6 +695,27 @@ function drawGondola(gondola) {
   context.fillRect(x - width / 2 - 2, cabinY + height - 5, width + 4, 5);
 }
 
+function drawGondolaCabinShadow(gondola) {
+  const cable = cableSystem.cables.find((candidate) => candidate.id === gondola.cableId);
+  if (!cable) return;
+  gondola.alignToCable(cable);
+  context.save();
+  context.globalAlpha = 0.12;
+  context.fillStyle = "#17233b";
+  context.beginPath();
+  context.ellipse(
+    gondola.position.x,
+    gondola.position.y + 96,
+    gondola.size.width * 0.58,
+    6,
+    0,
+    0,
+    Math.PI * 2
+  );
+  context.fill();
+  context.restore();
+}
+
 function drawWindVectors(width) {
   const direction = environmentState.windDirection;
   const intensity = Math.min(1, environmentState.windStrength / 32);
@@ -837,6 +868,7 @@ function drawMountainScene() {
   drawStation(833, 430, false);
   drawCableSheaves(cableSystem.cables, cableSystem.supports);
 
+  activeGondolas().forEach(drawGondolaCabinShadow);
   activeGondolas().forEach((gondola) => {
     const cable = cableSystem.cables.find((candidate) => candidate.id === gondola.cableId);
     if (!cable) return;
@@ -846,11 +878,15 @@ function drawMountainScene() {
 
   collisionWarningPairs.forEach((pair) => {
     pair.gondolas.forEach((gondola) => {
+      const pulse = 0.72 + Math.sin(elapsedSeconds * 8) * 0.28;
+      context.save();
+      context.globalAlpha = pulse;
       context.strokeStyle = isGameOver ? "#a91f32" : "#f5b942";
-      context.lineWidth = 5;
+      context.lineWidth = isGameOver ? 6 : 4;
       context.beginPath();
-      context.arc(gondola.position.x, gondola.position.y + 30, gondola.size.width / 2 + 10, 0, Math.PI * 2);
+      context.arc(gondola.position.x, gondola.position.y + 30, gondola.size.width / 2 + 10 + pulse * 5, 0, Math.PI * 2);
       context.stroke();
+      context.restore();
     });
   });
 
