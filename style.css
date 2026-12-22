@@ -401,6 +401,27 @@ h1 {
   font-size: 1.35rem;
 }
 
+.level-selector {
+  display: flex;
+  gap: 6px;
+}
+
+.level-button {
+  border: 1px solid var(--navy);
+  border-radius: 999px;
+  padding: 7px 11px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.level-button.active {
+  color: #fff;
+  background: var(--orange);
+  border-color: var(--orange-dark);
+}
+
 .keyboard-note {
   margin: 0;
   color: #68717a;
