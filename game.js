@@ -22,6 +22,34 @@ const cableResistance = {
   "return-cable": 50
 };
 
+const rheostatLimits = {
+  resistanceMin: 0,
+  resistanceMax: 100,
+  speedMin: 0.08,
+  speedMax: 0.32
+};
+
+function resistanceToSpeed(resistance) {
+  const safeResistance = clampResistance(resistance);
+  const resistanceRatio =
+    (safeResistance - rheostatLimits.resistanceMin) /
+    (rheostatLimits.resistanceMax - rheostatLimits.resistanceMin);
+  const calculatedSpeed =
+    rheostatLimits.speedMax -
+    resistanceRatio * (rheostatLimits.speedMax - rheostatLimits.speedMin);
+
+  return Math.max(rheostatLimits.speedMin, Math.min(rheostatLimits.speedMax, calculatedSpeed));
+}
+
+function clampResistance(value) {
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) return 50;
+  return Math.max(
+    rheostatLimits.resistanceMin,
+    Math.min(rheostatLimits.resistanceMax, numericValue)
+  );
+}
+
 const cableSystem = {
   supports: [
     { id: "lower-station", x: 82, type: "station" },
@@ -73,8 +101,9 @@ class Gondola {
     this.position.y = cablePosition.y;
   }
 
-  update(deltaSeconds, speedMultiplier = 1) {
-    let nextProgress = this.progress + this.direction * this.speed * speedMultiplier * deltaSeconds;
+  update(deltaSeconds, cableSpeed) {
+    const safeSpeed = Math.max(rheostatLimits.speedMin, Math.min(rheostatLimits.speedMax, cableSpeed));
+    let nextProgress = this.progress + this.direction * safeSpeed * deltaSeconds;
 
     while (nextProgress > 1 || nextProgress < 0) {
       if (nextProgress > 1) {
@@ -487,8 +516,7 @@ function updateGondolas(timestamp) {
   if (gondolasRunning) {
     gondolaObjects.forEach((gondola) => {
       const resistance = cableResistance[gondola.cableId] ?? 50;
-      const speedMultiplier = 1.5 - resistance / 100;
-      gondola.update(deltaSeconds, speedMultiplier);
+      gondola.update(deltaSeconds, resistanceToSpeed(resistance));
     });
   }
 }
@@ -513,7 +541,7 @@ const resistanceControls = [
 ];
 
 function setCableResistance(cableId, value) {
-  const resistance = Math.max(0, Math.min(100, Number(value)));
+  const resistance = clampResistance(value);
   cableResistance[cableId] = resistance;
 
   const control = resistanceControls.find((item) => item.cableId === cableId);
@@ -524,6 +552,9 @@ function setCableResistance(cableId, value) {
   input.value = String(resistance);
   output.value = `${resistance} Ω`;
   output.textContent = `${resistance} Ω`;
+  const speed = resistanceToSpeed(resistance);
+  const hud = document.getElementById(cableId === "haul-cable" ? "haul-hud" : "return-hud");
+  if (hud) hud.textContent = `${resistance} Ω · ${speed.toFixed(3)} route/s`;
   canvasStatus.textContent = `${cableId === "haul-cable" ? "Haul" : "Return"} resistance ${resistance} Ω`;
 }
 
@@ -556,4 +587,5 @@ document.addEventListener("keydown", (event) => {
   setCableResistance(action[0], cableResistance[action[0]] + action[1]);
 });
 
+resistanceControls.forEach((control) => setCableResistance(control.cableId, cableResistance[control.cableId]));
 drawMountainScene();
