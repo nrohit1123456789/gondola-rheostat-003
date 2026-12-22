@@ -16,6 +16,13 @@ const canvasStatus = document.getElementById("canvas-status");
 let gondolasRunning = false;
 let animationFrameId = null;
 let previousFrameTime = 0;
+let collisionWarningPairs = [];
+let isGameOver = false;
+
+const collisionLimits = {
+  safeSeparation: 72,
+  warningSeparation: 115
+};
 
 const rheostatLimits = {
   resistanceMin: 0,
@@ -155,6 +162,12 @@ const gondolaObjects = [
   new Gondola({ id: "gondola-beta", cableId: "haul-cable", progress: 0.68, direction: 1, speed: 0.016, size: { width: 50, height: 32 } }),
   new Gondola({ id: "gondola-gamma", cableId: "return-cable", progress: 0.82, direction: -1, speed: 0.019 })
 ];
+
+const gondolaStartingState = gondolaObjects.map((gondola) => ({
+  id: gondola.id,
+  progress: gondola.progress,
+  direction: gondola.direction
+}));
 
 function drawSky(width, height) {
   const sky = context.createLinearGradient(0, 0, 0, height);
@@ -488,7 +501,29 @@ function drawMountainScene() {
     drawGondola(gondola);
   });
 
+  collisionWarningPairs.forEach((pair) => {
+    pair.gondolas.forEach((gondola) => {
+      context.strokeStyle = isGameOver ? "#a91f32" : "#f5b942";
+      context.lineWidth = 5;
+      context.beginPath();
+      context.arc(gondola.position.x, gondola.position.y + 30, gondola.size.width / 2 + 10, 0, Math.PI * 2);
+      context.stroke();
+    });
+  });
+
   drawForeground(width, height);
+
+  if (isGameOver) {
+    context.fillStyle = "rgba(23, 35, 59, 0.78)";
+    context.fillRect(0, 0, width, height);
+    context.fillStyle = "#ffffff";
+    context.font = "800 42px Montserrat, Arial";
+    context.textAlign = "center";
+    context.fillText("GAME OVER", width / 2, height / 2 - 8);
+    context.font = "600 18px DM Sans, Arial";
+    context.fillText("Safe gondola separation violated", width / 2, height / 2 + 28);
+    context.textAlign = "left";
+  }
 }
 
 function openInstructions() {
@@ -508,10 +543,13 @@ function closeInstructions() {
 }
 
 startButton.addEventListener("click", () => {
+  if (isGameOver) resetGondolas();
   statusHeading.textContent = "On the line";
   statusCopy.textContent = "The gondola run is ready. Gameplay systems can be connected here.";
   canvasStatus.textContent = "Gondola line ready";
   startButton.textContent = "Restart Game";
+  isGameOver = false;
+  collisionWarningPairs = [];
   gondolasRunning = true;
   previousFrameTime = performance.now();
   if (animationFrameId === null) {
@@ -553,7 +591,91 @@ function updateGondolas(timestamp) {
       const nodeSpeed = resistanceToSpeed(node.resistance, node) * node.movement.scale;
       gondola.update(deltaSeconds, nodeSpeed);
     });
+    gondolaObjects.forEach((gondola) => {
+      const cable = cableSystem.cables.find((candidate) => candidate.id === gondola.cableId);
+      if (cable) gondola.alignToCable(cable);
+    });
+    checkGondolaCollisions();
   }
+}
+
+function getNodeForGondola(gondola) {
+  return controlNodes.find((node) => node.gondolaId === gondola.id);
+}
+
+function getGondolaVelocity(gondola) {
+  const node = getNodeForGondola(gondola);
+  const cable = cableSystem.cables.find((candidate) => candidate.id === gondola.cableId);
+  if (!node || !cable) return 0;
+
+  const speed = resistanceToSpeed(node.resistance, node) * node.movement.scale;
+  return gondola.direction * speed * (cable.endX - cable.startX);
+}
+
+function checkGondolaCollisions() {
+  const warningPairs = [];
+
+  for (let firstIndex = 0; firstIndex < gondolaObjects.length; firstIndex += 1) {
+    for (let secondIndex = firstIndex + 1; secondIndex < gondolaObjects.length; secondIndex += 1) {
+      const first = gondolaObjects[firstIndex];
+      const second = gondolaObjects[secondIndex];
+      if (first.cableId !== second.cableId) continue;
+
+      const deltaX = first.position.x - second.position.x;
+      const deltaY = first.position.y - second.position.y;
+      const distance = Math.hypot(deltaX, deltaY);
+      const relativeVelocity = getGondolaVelocity(first) - getGondolaVelocity(second);
+      const approaching = deltaX * relativeVelocity < 0;
+
+      if (distance < collisionLimits.safeSeparation) {
+        triggerGameOver(first, second);
+        return;
+      }
+
+      if (distance < collisionLimits.warningSeparation && approaching) {
+        warningPairs.push({ gondolas: [first, second], distance });
+      }
+    }
+  }
+
+  collisionWarningPairs = warningPairs;
+  const hud = document.getElementById("collision-hud");
+  if (hud) {
+    hud.textContent = warningPairs.length > 0
+      ? `Warning · ${warningPairs.length} close pair`
+      : "Safe separation";
+  }
+  if (canvasStatus) {
+    canvasStatus.textContent = warningPairs.length > 0
+      ? "Collision warning: increase separation"
+      : "Gondola line clear";
+  }
+}
+
+function triggerGameOver(first, second) {
+  if (isGameOver) return;
+  isGameOver = true;
+  gondolasRunning = false;
+  collisionWarningPairs = [{ gondolas: [first, second], distance: 0 }];
+  statusHeading.textContent = "Line stopped";
+  statusCopy.textContent = `${first.id} and ${second.id} violated safe separation.`;
+  startButton.textContent = "Restart Run";
+  const hud = document.getElementById("collision-hud");
+  if (hud) hud.textContent = "Collision · Game over";
+  canvasStatus.textContent = "Game over: gondola separation lost";
+}
+
+function resetGondolas() {
+  gondolaStartingState.forEach((startingState) => {
+    const gondola = gondolaObjects.find((candidate) => candidate.id === startingState.id);
+    if (!gondola) return;
+    gondola.progress = startingState.progress;
+    gondola.direction = startingState.direction;
+  });
+  collisionWarningPairs = [];
+  isGameOver = false;
+  const hud = document.getElementById("collision-hud");
+  if (hud) hud.textContent = "Safe separation";
 }
 
 function animateGondolas(timestamp) {
