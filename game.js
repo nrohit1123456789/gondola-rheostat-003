@@ -927,6 +927,7 @@ startButton.addEventListener("click", () => {
   if (animationFrameId === null) {
     animationFrameId = requestAnimationFrame(animateGondolas);
   }
+  window.dispatchEvent(new CustomEvent("gondola:run-start"));
   canvas.focus();
 });
 
@@ -938,6 +939,7 @@ function setPaused(paused) {
   statusHeading.textContent = paused ? "Paused" : "On the line";
   canvasStatus.textContent = paused ? "Run paused" : "Gondola line active";
   previousFrameTime = performance.now();
+  window.dispatchEvent(new CustomEvent(paused ? "gondola:paused" : "gondola:resumed"));
 }
 
 pauseButton.addEventListener("click", () => setPaused(!isPaused));
@@ -953,6 +955,7 @@ restartButton.addEventListener("click", () => {
   statusHeading.textContent = "Standby";
   statusCopy.textContent = "The mountain line is ready. Start when you are prepared.";
   canvasStatus.textContent = "Run reset";
+  window.dispatchEvent(new CustomEvent("gondola:restart"));
   drawMountainScene();
 });
 
@@ -971,9 +974,6 @@ aboutButton.addEventListener("click", () => {
 });
 
 soundButton.addEventListener("click", () => {
-  const enabled = soundButton.getAttribute("aria-pressed") !== "true";
-  soundButton.setAttribute("aria-pressed", String(enabled));
-  soundButton.textContent = `Sound: ${enabled ? "On" : "Off"}`;
 });
 
 function updateGondolas(timestamp) {
@@ -1047,6 +1047,7 @@ function triggerObjectiveFailure(message) {
   statusCopy.textContent = message;
   startButton.textContent = "Retry Level";
   canvasStatus.textContent = "Objective failed";
+  window.dispatchEvent(new CustomEvent("gondola:collision"));
   const hud = document.getElementById("collision-hud");
   if (hud) {
     hud.textContent = "Objective failed";
@@ -1099,6 +1100,7 @@ function updateLevelObjective(deltaSeconds) {
     pauseButton.disabled = true;
     completeLevel(currentLevel);
     awardPoints(500 + currentLevel * 100 + Math.max(0, 120 - Math.floor(elapsedSeconds)));
+    window.dispatchEvent(new CustomEvent("gondola:level-complete", { detail: { level: currentLevel } }));
     statusHeading.textContent = `Level ${currentLevel} complete`;
     statusCopy.textContent = "You maintained safe gondola separation.";
     startButton.textContent = "Play Again";
@@ -1145,6 +1147,11 @@ function checkGondolaCollisions() {
     }
   }
 
+  if (warningPairs.length > 0 && collisionWarningPairs.length === 0) {
+    window.dispatchEvent(new CustomEvent("gondola:warning"));
+  } else if (warningPairs.length === 0 && collisionWarningPairs.length > 0) {
+    window.dispatchEvent(new CustomEvent("gondola:warning-clear"));
+  }
   collisionWarningPairs = warningPairs;
   const hud = document.getElementById("collision-hud");
   if (hud) {
@@ -1167,6 +1174,7 @@ function triggerGameOver(first, second) {
   pauseButton.disabled = true;
   awardPoints(-250);
   lastObjectiveFailurePenalty = 250;
+  window.dispatchEvent(new CustomEvent("gondola:collision"));
   safeObjectiveSeconds = 0;
   collisionWarningPairs = [{ gondolas: [first, second], distance: 0 }];
   statusHeading.textContent = "Line stopped";
@@ -1294,6 +1302,7 @@ function setNodeResistance(nodeId, value) {
   if (node.resistance === previousResistance) return;
   successfulAdjustments += 1;
   awardPoints(15);
+  window.dispatchEvent(new CustomEvent("gondola:rheostat-adjust"));
   updateNodeHud(node);
   renderSelectedNode();
   const activeControl = document.querySelector(".selected-node-control");
