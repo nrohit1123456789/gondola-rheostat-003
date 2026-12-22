@@ -13,83 +13,219 @@ const statusHeading = document.getElementById("status-heading");
 const statusCopy = document.getElementById("status-copy");
 const canvasStatus = document.getElementById("canvas-status");
 
-function drawMountainScene() {
-  if (!context) return;
-
-  const { width, height } = canvas;
+function drawSky(width, height) {
   const sky = context.createLinearGradient(0, 0, 0, height);
-  sky.addColorStop(0, "#8bbbd1");
-  sky.addColorStop(1, "#d9e8ea");
+  sky.addColorStop(0, "#64a8cb");
+  sky.addColorStop(0.68, "#c9e3e8");
+  sky.addColorStop(1, "#edf1df");
   context.fillStyle = sky;
   context.fillRect(0, 0, width, height);
 
-  context.fillStyle = "rgba(255, 255, 255, 0.75)";
+  context.fillStyle = "rgba(255, 248, 194, 0.9)";
   context.beginPath();
-  context.arc(790, 95, 52, 0, Math.PI * 2);
+  context.arc(820, 78, 38, 0, Math.PI * 2);
   context.fill();
+}
 
-  context.fillStyle = "#738e9a";
+function drawCloud(x, y, scale = 1) {
+  context.fillStyle = "rgba(255, 255, 255, 0.78)";
   context.beginPath();
-  context.moveTo(0, 390);
-  context.lineTo(230, 155);
-  context.lineTo(430, 390);
+  context.arc(x, y, 18 * scale, 0, Math.PI * 2);
+  context.arc(x + 24 * scale, y - 8 * scale, 25 * scale, 0, Math.PI * 2);
+  context.arc(x + 53 * scale, y, 19 * scale, 0, Math.PI * 2);
+  context.fill();
+  context.fillRect(x - 2 * scale, y, 57 * scale, 18 * scale);
+}
+
+function drawMountain(x, baseY, width, height, fill, snow = true) {
+  const peakX = x + width / 2;
+  const peakY = baseY - height;
+  context.fillStyle = fill;
+  context.beginPath();
+  context.moveTo(x, baseY);
+  context.lineTo(peakX, peakY);
+  context.lineTo(x + width, baseY);
   context.closePath();
   context.fill();
 
-  context.fillStyle = "#557885";
-  context.beginPath();
-  context.moveTo(250, 390);
-  context.lineTo(560, 85);
-  context.lineTo(820, 390);
-  context.closePath();
-  context.fill();
+  if (snow) {
+    context.fillStyle = "#edf4f2";
+    context.beginPath();
+    context.moveTo(peakX, peakY);
+    context.lineTo(peakX - width * 0.16, peakY + height * 0.34);
+    context.lineTo(peakX - width * 0.055, peakY + height * 0.27);
+    context.lineTo(peakX + width * 0.045, peakY + height * 0.36);
+    context.lineTo(peakX + width * 0.18, peakY + height * 0.34);
+    context.closePath();
+    context.fill();
+  }
+}
 
-  context.fillStyle = "#edf2ef";
-  context.beginPath();
-  context.moveTo(560, 85);
-  context.lineTo(490, 185);
-  context.lineTo(545, 168);
-  context.lineTo(590, 205);
-  context.lineTo(630, 155);
-  context.closePath();
-  context.fill();
+function drawBackground(width, height) {
+  drawMountain(-95, 405, 430, 250, "#7896a0");
+  drawMountain(140, 405, 490, 330, "#668994");
+  drawMountain(470, 405, 520, 285, "#789aa1");
+  drawMountain(735, 405, 330, 220, "#5f8491", false);
 
-  context.fillStyle = "#4d7468";
+  context.fillStyle = "#587a68";
   context.beginPath();
-  context.moveTo(0, 390);
-  context.quadraticCurveTo(240, 320, 480, 390);
-  context.quadraticCurveTo(730, 310, 960, 390);
+  context.moveTo(0, 385);
+  context.quadraticCurveTo(160, 335, 330, 390);
+  context.quadraticCurveTo(520, 318, 690, 382);
+  context.quadraticCurveTo(820, 340, 960, 370);
   context.lineTo(960, height);
   context.lineTo(0, height);
   context.closePath();
   context.fill();
 
-  context.fillStyle = "#2f594f";
-  context.fillRect(0, 430, width, 110);
-
-  context.strokeStyle = "#263956";
-  context.lineWidth = 7;
+  context.fillStyle = "#3f6659";
   context.beginPath();
-  context.moveTo(70, 405);
-  context.lineTo(700, 405);
+  context.moveTo(0, 430);
+  context.quadraticCurveTo(180, 390, 360, 425);
+  context.quadraticCurveTo(610, 368, 960, 420);
+  context.lineTo(960, height);
+  context.lineTo(0, height);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#31584e";
+  context.fillRect(0, 463, width, height - 463);
+}
+
+function drawCableLine(y, color = "#263956", width = 3) {
+  context.strokeStyle = color;
+  context.lineWidth = width;
+  context.beginPath();
+  context.moveTo(82, y);
+  context.lineTo(879, y);
   context.stroke();
+}
 
-  context.fillStyle = "#ed7d31";
-  context.fillRect(86, 355, 75, 50);
+function drawCableTower(x, groundY, height) {
+  const topY = groundY - height;
+  context.strokeStyle = "#263956";
   context.fillStyle = "#263956";
-  context.fillRect(105, 377, 36, 28);
+  context.lineWidth = 6;
+  context.beginPath();
+  context.moveTo(x - 18, groundY);
+  context.lineTo(x, topY);
+  context.lineTo(x + 18, groundY);
+  context.stroke();
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(x - 13, groundY - height * 0.48);
+  context.lineTo(x + 13, groundY - height * 0.48);
+  context.moveTo(x - 9, groundY - height * 0.48);
+  context.lineTo(x + 14, groundY);
+  context.moveTo(x + 9, groundY - height * 0.48);
+  context.lineTo(x - 14, groundY);
+  context.stroke();
+  context.fillRect(x - 25, topY - 3, 50, 6);
+  context.fillRect(x - 19, topY + 18, 38, 5);
+}
 
-  context.fillStyle = "#a9d8cb";
-  context.fillRect(620, 365, 54, 40);
-  context.fillStyle = "#263956";
-  context.fillRect(635, 375, 24, 30);
+function drawStation(x, groundY, facingRight) {
+  const buildingWidth = 92;
+  const buildingHeight = 78;
+  const buildingY = groundY - buildingHeight;
+  const terminalX = x + buildingWidth / 2;
 
   context.strokeStyle = "#263956";
   context.lineWidth = 5;
   context.beginPath();
-  context.moveTo(647, 365);
-  context.lineTo(647, 340);
+  context.moveTo(terminalX, 194);
+  context.lineTo(terminalX, buildingY + 18);
   context.stroke();
+  context.fillStyle = "#263956";
+  context.fillRect(terminalX - 17, 191, 34, 6);
+
+  context.fillStyle = "#263956";
+  context.beginPath();
+  context.moveTo(x - 12, buildingY + 18);
+  context.lineTo(x + buildingWidth / 2, buildingY - 8);
+  context.lineTo(x + buildingWidth + 12, buildingY + 18);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#f3eee1";
+  context.fillRect(x, buildingY + 18, buildingWidth, buildingHeight - 18);
+  context.fillStyle = "#ed7d31";
+  context.fillRect(x - 5, buildingY + 13, buildingWidth + 10, 9);
+
+  context.fillStyle = "#89bdcf";
+  context.fillRect(x + 12, buildingY + 34, 28, 25);
+  context.fillRect(x + 52, buildingY + 34, 28, 25);
+  context.fillStyle = "#263956";
+  context.fillRect(facingRight ? x + 8 : x + buildingWidth - 24, buildingY + 60, 16, buildingHeight - 60);
+
+  context.fillStyle = "#263956";
+  context.fillRect(x - 8, groundY - 5, buildingWidth + 16, 8);
+}
+
+function drawGondola(x, cableY) {
+  context.strokeStyle = "#263956";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(x, cableY);
+  context.lineTo(x, cableY + 22);
+  context.stroke();
+
+  context.fillStyle = "#263956";
+  context.fillRect(x - 14, cableY + 18, 28, 5);
+  context.fillStyle = "#ed7d31";
+  context.beginPath();
+  context.roundRect(x - 28, cableY + 23, 56, 34, 5);
+  context.fill();
+  context.fillStyle = "#bce1e5";
+  context.fillRect(x - 21, cableY + 29, 42, 18);
+  context.fillStyle = "#263956";
+  context.fillRect(x - 2, cableY + 29, 4, 18);
+}
+
+function drawForeground(width, height) {
+  context.fillStyle = "#264d45";
+  context.beginPath();
+  context.moveTo(0, 498);
+  context.quadraticCurveTo(150, 460, 290, 510);
+  context.quadraticCurveTo(470, 472, 650, 514);
+  context.quadraticCurveTo(800, 480, 960, 510);
+  context.lineTo(960, height);
+  context.lineTo(0, height);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#1d4039";
+  for (let x = 18; x < width; x += 68) {
+    const top = 480 + (x % 3) * 8;
+    context.beginPath();
+    context.moveTo(x, top);
+    context.lineTo(x - 10, 520);
+    context.lineTo(x + 10, 520);
+    context.closePath();
+    context.fill();
+  }
+}
+
+function drawMountainScene() {
+  if (!context) return;
+
+  const { width, height } = canvas;
+  context.clearRect(0, 0, width, height);
+  drawSky(width, height);
+  drawCloud(120, 105, 0.9);
+  drawCloud(640, 125, 0.65);
+  drawBackground(width, height);
+
+  drawCableLine(194, "#263956", 3);
+  drawCableLine(202, "rgba(38, 57, 86, 0.7)", 1);
+
+  drawCableTower(330, 432, 238);
+  drawCableTower(610, 430, 236);
+  drawGondola(495, 194);
+
+  drawStation(35, 432, true);
+  drawStation(833, 430, false);
+  drawForeground(width, height);
 }
 
 function openInstructions() {
