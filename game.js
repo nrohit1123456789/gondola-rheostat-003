@@ -13,6 +13,44 @@ const statusHeading = document.getElementById("status-heading");
 const statusCopy = document.getElementById("status-copy");
 const canvasStatus = document.getElementById("canvas-status");
 
+const cableSystem = {
+  supports: [
+    { id: "lower-station", x: 82, type: "station" },
+    { id: "tower-west", x: 330, type: "tower" },
+    { id: "tower-east", x: 610, type: "tower" },
+    { id: "upper-station", x: 879, type: "station" }
+  ],
+  cables: [
+    {
+      id: "haul-cable",
+      type: "haul",
+      startX: 82,
+      endX: 879,
+      baseY: 194,
+      color: "#263956",
+      width: 3,
+      sag: 3,
+      sway: 0
+    },
+    {
+      id: "return-cable",
+      type: "return",
+      startX: 82,
+      endX: 879,
+      baseY: 202,
+      color: "#52657a",
+      width: 2,
+      sag: 2,
+      sway: 0
+    }
+  ]
+};
+
+const gondolaObjects = [
+  { id: "gondola-a", cableId: "haul-cable", progress: 0.57, direction: 1, swayOffset: 0 },
+  { id: "gondola-b", cableId: "return-cable", progress: 0.18, direction: -1, swayOffset: 0 }
+];
+
 function drawSky(width, height) {
   const sky = context.createLinearGradient(0, 0, 0, height);
   sky.addColorStop(0, "#64a8cb");
@@ -92,15 +130,6 @@ function drawBackground(width, height) {
   context.fillRect(0, 463, width, height - 463);
 }
 
-function drawCableLine(y, color = "#263956", width = 3) {
-  context.strokeStyle = color;
-  context.lineWidth = width;
-  context.beginPath();
-  context.moveTo(82, y);
-  context.lineTo(879, y);
-  context.stroke();
-}
-
 function drawCableTower(x, groundY, height) {
   const topY = groundY - height;
   context.strokeStyle = "#263956";
@@ -121,7 +150,84 @@ function drawCableTower(x, groundY, height) {
   context.lineTo(x - 14, groundY);
   context.stroke();
   context.fillRect(x - 25, topY - 3, 50, 6);
-  context.fillRect(x - 19, topY + 18, 38, 5);
+  context.fillRect(x - 19, topY + 5, 38, 5);
+}
+
+function getCableY(cable, x) {
+  const supportXs = cableSystem.supports
+    .map((support) => support.x)
+    .filter((supportX) => supportX >= cable.startX && supportX <= cable.endX);
+
+  if (supportXs.some((supportX) => Math.abs(supportX - x) < 0.5)) {
+    return cable.baseY + cable.sway;
+  }
+
+  let left = supportXs[0];
+  let right = supportXs[supportXs.length - 1];
+  for (let index = 0; index < supportXs.length - 1; index += 1) {
+    if (x >= supportXs[index] && x <= supportXs[index + 1]) {
+      left = supportXs[index];
+      right = supportXs[index + 1];
+      break;
+    }
+  }
+
+  const progress = right === left ? 0 : (x - left) / (right - left);
+  const sag = cable.sag * Math.sin(progress * Math.PI);
+  const sway = cable.sway * Math.sin(progress * Math.PI);
+  return cable.baseY + sag + sway;
+}
+
+function drawCable(cable) {
+  context.strokeStyle = cable.color;
+  context.lineWidth = cable.width;
+  context.beginPath();
+
+  for (let x = cable.startX; x <= cable.endX; x += 8) {
+    const y = getCableY(cable, x);
+    if (x === cable.startX) context.moveTo(x, y);
+    else context.lineTo(x, y);
+  }
+
+  context.lineTo(cable.endX, getCableY(cable, cable.endX));
+  context.stroke();
+}
+
+function drawSheave(x, y, cable) {
+  context.fillStyle = "#dce5e7";
+  context.strokeStyle = "#263956";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.arc(x, y, 8, 0, Math.PI * 2);
+  context.fill();
+  context.stroke();
+
+  context.fillStyle = cable.color;
+  context.beginPath();
+  context.arc(x, y, 2.5, 0, Math.PI * 2);
+  context.fill();
+
+  context.strokeStyle = "#263956";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(x - 11, y - 11);
+  context.lineTo(x + 11, y - 11);
+  context.stroke();
+}
+
+function drawCableSheaves(cables, supports) {
+  supports.forEach((support) => {
+    cables.forEach((cable) => {
+      if (support.x >= cable.startX && support.x <= cable.endX) {
+        drawSheave(support.x, cable.baseY, cable);
+      }
+    });
+  });
+}
+
+function getCablePosition(cable, progress) {
+  const x = cable.startX + (cable.endX - cable.startX) * progress;
+  return { x, y: getCableY(cable, x) };
 }
 
 function drawStation(x, groundY, facingRight) {
@@ -136,8 +242,13 @@ function drawStation(x, groundY, facingRight) {
   context.moveTo(terminalX, 194);
   context.lineTo(terminalX, buildingY + 18);
   context.stroke();
+  context.beginPath();
+  context.moveTo(terminalX, 202);
+  context.lineTo(terminalX, buildingY + 18);
+  context.stroke();
   context.fillStyle = "#263956";
   context.fillRect(terminalX - 17, 191, 34, 6);
+  context.fillRect(terminalX - 17, 199, 34, 6);
 
   context.fillStyle = "#263956";
   context.beginPath();
@@ -216,15 +327,22 @@ function drawMountainScene() {
   drawCloud(640, 125, 0.65);
   drawBackground(width, height);
 
-  drawCableLine(194, "#263956", 3);
-  drawCableLine(202, "rgba(38, 57, 86, 0.7)", 1);
+  cableSystem.cables.forEach(drawCable);
 
   drawCableTower(330, 432, 238);
   drawCableTower(610, 430, 236);
-  drawGondola(495, 194);
 
   drawStation(35, 432, true);
   drawStation(833, 430, false);
+  drawCableSheaves(cableSystem.cables, cableSystem.supports);
+
+  gondolaObjects.forEach((gondola) => {
+    const cable = cableSystem.cables.find((candidate) => candidate.id === gondola.cableId);
+    if (!cable) return;
+    const position = getCablePosition(cable, gondola.progress);
+    drawGondola(position.x, position.y);
+  });
+
   drawForeground(width, height);
 }
 
