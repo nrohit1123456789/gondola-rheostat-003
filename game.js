@@ -14,6 +14,11 @@ const statusCopy = document.getElementById("status-copy");
 const canvasStatus = document.getElementById("canvas-status");
 const pauseButton = document.getElementById("pause-button");
 const restartButton = document.getElementById("restart-button");
+const stateActions = document.getElementById("state-actions");
+const stateMessage = document.getElementById("state-message");
+const mainMenuButton = document.getElementById("main-menu-button");
+const restartLevelButton = document.getElementById("restart-level-button");
+const continueButton = document.getElementById("continue-button");
 
 let gondolasRunning = false;
 let isPaused = false;
@@ -22,6 +27,14 @@ let previousFrameTime = 0;
 let collisionWarningPairs = [];
 let isGameOver = false;
 let isLevelComplete = false;
+const GameState = Object.freeze({
+  START: "start",
+  PLAYING: "playing",
+  PAUSED: "paused",
+  VICTORY: "victory",
+  GAME_OVER: "game-over"
+});
+let gameState = GameState.START;
 let elapsedSeconds = 0;
 let safeObjectiveSeconds = 0;
 let currentScore = 0;
@@ -935,11 +948,108 @@ function closeInstructions() {
   }
 }
 
-startButton.addEventListener("click", () => {
-  if (isGameOver || isLevelComplete) resetGondolas();
+function stopAnimationLoop() {
+  if (animationFrameId !== null) {
+    cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
+  }
+}
+
+function startAnimationLoop() {
+  stopAnimationLoop();
+  previousFrameTime = performance.now();
+  animationFrameId = requestAnimationFrame(animateGondolas);
+}
+
+function updateStateActions(message = "") {
+  if (!stateActions || !stateMessage || !mainMenuButton || !restartLevelButton || !continueButton) return;
+  if (gameState === GameState.PLAYING) {
+    stateActions.hidden = true;
+    stateMessage.textContent = "";
+    return;
+  }
+
+  if (gameState === GameState.START) {
+    stateActions.hidden = true;
+    stateMessage.textContent = "";
+    continueButton.hidden = true;
+    return;
+  }
+
+  stateActions.hidden = false;
+  stateMessage.textContent = message;
+
+  if (gameState === GameState.PAUSED) {
+    continueButton.hidden = false;
+    continueButton.textContent = "Resume";
+    restartLevelButton.textContent = "Restart Level";
+  } else if (gameState === GameState.VICTORY) {
+    const hasNextLevel = currentLevel < 5;
+    continueButton.hidden = !hasNextLevel;
+    continueButton.textContent = hasNextLevel ? `Next Level (${currentLevel + 1})` : "Next Level";
+    restartLevelButton.textContent = "Replay Level";
+  } else if (gameState === GameState.GAME_OVER) {
+    continueButton.hidden = true;
+    restartLevelButton.textContent = "Instant Restart";
+  }
+}
+
+function setGameState(nextState, message = "") {
+  gameState = nextState;
+  gondolasRunning = nextState === GameState.PLAYING;
+  isPaused = nextState === GameState.PAUSED;
+  isLevelComplete = nextState === GameState.VICTORY;
+  isGameOver = nextState === GameState.GAME_OVER;
+
+  if (nextState === GameState.PLAYING) {
+    pauseButton.disabled = false;
+    pauseButton.textContent = "Pause";
+    pauseButton.setAttribute("aria-pressed", "false");
+    startButton.textContent = "Restart Game";
+    updateStateActions();
+    startAnimationLoop();
+  } else if (nextState === GameState.PAUSED) {
+    pauseButton.disabled = false;
+    pauseButton.textContent = "Resume";
+    pauseButton.setAttribute("aria-pressed", "true");
+    stopAnimationLoop();
+    updateStateActions(message || `Level ${currentLevel} paused. Resume when you are ready.`);
+    drawMountainScene();
+  } else if (nextState === GameState.VICTORY) {
+    pauseButton.disabled = true;
+    pauseButton.textContent = "Pause";
+    pauseButton.setAttribute("aria-pressed", "false");
+    startButton.textContent = "Play Again";
+    stopAnimationLoop();
+    updateStateActions(
+      message ||
+      (currentLevel < 5
+        ? `Objective complete! Level ${currentLevel} cleared. Continue to Level ${currentLevel + 1}.`
+        : `Congratulations! You completed all 5 levels!`)
+    );
+    drawMountainScene();
+  } else if (nextState === GameState.GAME_OVER) {
+    pauseButton.disabled = true;
+    pauseButton.textContent = "Pause";
+    pauseButton.setAttribute("aria-pressed", "false");
+    startButton.textContent = "Retry Level";
+    stopAnimationLoop();
+    updateStateActions(message || "Game over. Restart the level to try again.");
+    drawMountainScene();
+  } else {
+    pauseButton.disabled = true;
+    pauseButton.textContent = "Pause";
+    pauseButton.setAttribute("aria-pressed", "false");
+    startButton.textContent = "Start Game";
+    stopAnimationLoop();
+    updateStateActions();
+    drawMountainScene();
+  }
+}
+
+function startLevelRun() {
+  resetGondolas();
   resetScoreState();
-  elapsedSeconds = 0;
-  safeObjectiveSeconds = 0;
   const levelConfiguration = levelConfigurations[currentLevel];
   environmentState.waterLevel = levelConfiguration.initialWater;
   environmentState.waterLevelVisual = levelConfiguration.initialWater;
@@ -949,50 +1059,62 @@ startButton.addEventListener("click", () => {
   environmentState.cableSwayVelocity = 0;
   submergenceSignature = "";
   statusHeading.textContent = "On the line";
-  statusCopy.textContent = "The gondola run is ready. Gameplay systems can be connected here.";
-  canvasStatus.textContent = "Gondola line ready";
-  startButton.textContent = "Restart Game";
-  isGameOver = false;
-  isLevelComplete = false;
+  statusCopy.textContent = `Level ${currentLevel}: ${levelConfiguration.name}. Keep gondolas safely separated.`;
+  canvasStatus.textContent = "Gondola line active";
   collisionWarningPairs = [];
-  isPaused = false;
-  pauseButton.textContent = "Pause";
-  pauseButton.disabled = false;
-  gondolasRunning = true;
-  previousFrameTime = performance.now();
-  if (animationFrameId === null) {
-    animationFrameId = requestAnimationFrame(animateGondolas);
-  }
+  renderControlNodes();
+  renderSelectedNode();
+  updateHud();
+  setGameState(GameState.PLAYING);
   window.dispatchEvent(new CustomEvent("gondola:run-start"));
   canvas.focus();
-});
+}
+
+function returnToMainMenu() {
+  resetGondolas();
+  resetScoreState();
+  statusHeading.textContent = "Standby";
+  statusCopy.textContent = "The mountain line is ready. Start when you are prepared.";
+  canvasStatus.textContent = "Ready at base station";
+  renderControlNodes();
+  renderSelectedNode();
+  updateHud();
+  setGameState(GameState.START);
+  window.dispatchEvent(new CustomEvent("gondola:restart"));
+}
+
+startButton.addEventListener("click", startLevelRun);
 
 function setPaused(paused) {
-  if (!gondolasRunning && !isPaused) return;
-  isPaused = paused;
-  pauseButton.textContent = paused ? "Resume" : "Pause";
-  pauseButton.setAttribute("aria-pressed", String(paused));
+  if (paused && gameState !== GameState.PLAYING) return;
+  if (!paused && gameState !== GameState.PAUSED) return;
   statusHeading.textContent = paused ? "Paused" : "On the line";
   canvasStatus.textContent = paused ? "Run paused" : "Gondola line active";
-  previousFrameTime = performance.now();
+  setGameState(paused ? GameState.PAUSED : GameState.PLAYING);
   window.dispatchEvent(new CustomEvent(paused ? "gondola:paused" : "gondola:resumed"));
 }
 
 pauseButton.addEventListener("click", () => setPaused(!isPaused));
 
 restartButton.addEventListener("click", () => {
-  resetGondolas();
-  resetScoreState();
-  isPaused = false;
-  gondolasRunning = false;
-  pauseButton.disabled = true;
-  pauseButton.textContent = "Pause";
-  startButton.textContent = "Start Game";
-  statusHeading.textContent = "Standby";
-  statusCopy.textContent = "The mountain line is ready. Start when you are prepared.";
-  canvasStatus.textContent = "Run reset";
-  window.dispatchEvent(new CustomEvent("gondola:restart"));
-  drawMountainScene();
+  if (gameState === GameState.START) {
+    returnToMainMenu();
+  } else {
+    startLevelRun();
+  }
+});
+
+mainMenuButton?.addEventListener("click", returnToMainMenu);
+
+restartLevelButton?.addEventListener("click", startLevelRun);
+
+continueButton?.addEventListener("click", () => {
+  if (gameState === GameState.PAUSED) {
+    setPaused(false);
+  } else if (gameState === GameState.VICTORY && currentLevel < 5) {
+    switchLevel(currentLevel + 1);
+    startLevelRun();
+  }
 });
 
 instructionsButton.addEventListener("click", openInstructions);
@@ -1073,15 +1195,11 @@ function updateGondolas(timestamp) {
 
 function triggerObjectiveFailure(message) {
   if (isGameOver || isLevelComplete) return;
-  isGameOver = true;
-  gondolasRunning = false;
-  pauseButton.disabled = true;
   awardPoints(-300);
   lastObjectiveFailurePenalty = 300;
   safeObjectiveSeconds = 0;
   statusHeading.textContent = "Objective failed";
   statusCopy.textContent = message;
-  startButton.textContent = "Retry Level";
   canvasStatus.textContent = "Objective failed";
   window.dispatchEvent(new CustomEvent("gondola:collision"));
   const hud = document.getElementById("collision-hud");
@@ -1089,6 +1207,8 @@ function triggerObjectiveFailure(message) {
     hud.textContent = "Objective failed";
     hud.className = "hud-danger";
   }
+  updateHud();
+  setGameState(GameState.GAME_OVER, `Objective failed: ${message}`);
 }
 
 function awardSafeDistancePoints(deltaSeconds) {
@@ -1131,15 +1251,19 @@ function updateLevelObjective(deltaSeconds) {
   }
 
   if (safeObjectiveSeconds >= objectiveSeconds) {
-    isLevelComplete = true;
-    gondolasRunning = false;
-    pauseButton.disabled = true;
     completeLevel(currentLevel);
     awardPoints(500 + currentLevel * 100 + Math.max(0, 120 - Math.floor(elapsedSeconds)));
     window.dispatchEvent(new CustomEvent("gondola:level-complete", { detail: { level: currentLevel } }));
     statusHeading.textContent = `Level ${currentLevel} complete`;
     statusCopy.textContent = "You maintained safe gondola separation.";
-    startButton.textContent = "Play Again";
+    canvasStatus.textContent = `Level ${currentLevel} objective complete!`;
+    updateHud();
+    setGameState(
+      GameState.VICTORY,
+      currentLevel < 5
+        ? `Objective complete! Level ${currentLevel} cleared with score ${Math.round(currentScore)}. Continue to Level ${currentLevel + 1}.`
+        : `All 5 levels complete! Final score: ${Math.round(currentScore)}.`
+    );
   }
 }
 
@@ -1205,21 +1329,19 @@ function checkGondolaCollisions() {
 
 function triggerGameOver(first, second) {
   if (isGameOver) return;
-  isGameOver = true;
-  gondolasRunning = false;
-  pauseButton.disabled = true;
   awardPoints(-250);
   lastObjectiveFailurePenalty = 250;
   window.dispatchEvent(new CustomEvent("gondola:collision"));
   safeObjectiveSeconds = 0;
   collisionWarningPairs = [{ gondolas: [first, second], distance: 0 }];
   statusHeading.textContent = "Line stopped";
-  statusCopy.textContent = `${first.id} and ${second.id} violated safe separation.`;
-  startButton.textContent = "Restart Run";
+  statusCopy.textContent = `${first.id} and ${second.id} collided on the cable.`;
   const hud = document.getElementById("collision-hud");
   if (hud) hud.textContent = "Collision · Game over";
   if (hud) hud.className = "hud-danger";
-  canvasStatus.textContent = "Game over: gondola separation lost";
+  canvasStatus.textContent = "Game over: gondola collision detected";
+  updateHud();
+  setGameState(GameState.GAME_OVER, `Collision! ${first.id} and ${second.id} violated safe separation.`);
 }
 
 function resetGondolas() {
@@ -1311,9 +1433,17 @@ function updateHud() {
 }
 
 function animateGondolas(timestamp) {
+  if (gameState !== GameState.PLAYING) {
+    animationFrameId = null;
+    return;
+  }
   updateGondolas(timestamp);
   drawMountainScene();
-  animationFrameId = requestAnimationFrame(animateGondolas);
+  if (gameState === GameState.PLAYING) {
+    animationFrameId = requestAnimationFrame(animateGondolas);
+  } else {
+    animationFrameId = null;
+  }
 }
 
 function updateNodeHud(node) {
@@ -1325,8 +1455,12 @@ function updateNodeHud(node) {
 function setNodeResistance(nodeId, value) {
   const node = controlNodes.find((candidate) => candidate.id === nodeId);
   if (!node) return;
-  if (isPaused) {
+  if (gameState === GameState.PAUSED) {
     canvasStatus.textContent = "Controls unavailable while paused";
+    return;
+  }
+  if (gameState === GameState.VICTORY || gameState === GameState.GAME_OVER) {
+    canvasStatus.textContent = "Run ended — restart or continue to adjust controls";
     return;
   }
   if (isNodeSubmerged(node)) {
@@ -1411,12 +1545,13 @@ function renderSelectedNode() {
 document.addEventListener("keydown", (event) => {
   if (event.code === "Space") {
     event.preventDefault();
-    if (gondolasRunning) setPaused(!isPaused);
+    if (gameState === GameState.PLAYING || gameState === GameState.PAUSED) setPaused(!isPaused);
     return;
   }
   if (event.key.toLowerCase() === "r") {
     event.preventDefault();
-    restartButton.click();
+    if (gameState !== GameState.START) startLevelRun();
+    else returnToMainMenu();
     return;
   }
   if (event.target instanceof HTMLInputElement) return;
@@ -1472,12 +1607,6 @@ function switchLevel(level) {
   applyLevelConfiguration(level);
   resetScoreState();
   resetGondolas();
-  elapsedSeconds = 0;
-  safeObjectiveSeconds = 0;
-  isPaused = false;
-  gondolasRunning = false;
-  isGameOver = false;
-  isLevelComplete = false;
   selectedNodeId = activeNodes()[0].id;
   document.querySelectorAll(".level-button").forEach((button) => {
     button.classList.toggle("active", Number(button.dataset.level) === level);
@@ -1485,13 +1614,12 @@ function switchLevel(level) {
   statusHeading.textContent = `Level ${level}`;
   statusCopy.textContent = level === 1
     ? "Keep the beginner tramway gondolas safely separated."
-    : "Manage five advanced nodes under rising water and strong crosswind.";
-  startButton.textContent = "Start Game";
-  pauseButton.disabled = true;
+    : `Manage ${activeNodes().length} nodes under rising water and strong crosswind.`;
+  canvasStatus.textContent = "Ready at base station";
   renderControlNodes();
   renderSelectedNode();
   updateHud();
-  drawMountainScene();
+  setGameState(GameState.START);
 }
 
 document.querySelectorAll(".level-button").forEach((button) => {

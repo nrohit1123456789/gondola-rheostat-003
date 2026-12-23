@@ -727,6 +727,28 @@ dialog p:not(.eyebrow) {
   font-weight: 700;
 }
 
+.state-actions {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--cream);
+  text-align: center;
+}
+
+.state-actions p {
+  margin: 0 0 10px;
+  font-family: "Montserrat", Arial, sans-serif;
+  font-weight: 700;
+}
+
+.state-actions > div {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .dialog-close {
   float: right;
   width: 32px;

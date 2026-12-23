@@ -115,6 +115,15 @@
       <div id="control-node-list" class="control-node-list" aria-label="Available control nodes"></div>
       <div id="selected-node-panel" class="selected-node-panel" aria-live="polite"></div>
     </section>
+
+    <section class="state-actions" id="state-actions" aria-live="polite" hidden>
+      <p id="state-message"></p>
+      <div>
+        <button class="button button-secondary" id="main-menu-button" type="button">Main Menu</button>
+        <button class="button button-secondary" id="restart-level-button" type="button">Restart Level</button>
+        <button class="button button-primary" id="continue-button" type="button" hidden>Continue</button>
+      </div>
+    </section>
   </main>
 
   <dialog id="level-selection-screen" class="level-selection-screen">
