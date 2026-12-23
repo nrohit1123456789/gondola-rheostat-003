@@ -1127,11 +1127,8 @@ instructionsDialog.addEventListener("click", (event) => {
 
 aboutButton.addEventListener("click", () => {
   statusHeading.textContent = "North Ridge";
-  statusCopy.textContent = "Gondola Rheostat is an alpine route control experience in development.";
+  statusCopy.textContent = "Gondola Rheostat is an alpine route control experience.";
   canvasStatus.textContent = "Mountain route overview";
-});
-
-soundButton.addEventListener("click", () => {
 });
 
 function updateGondolas(timestamp) {
