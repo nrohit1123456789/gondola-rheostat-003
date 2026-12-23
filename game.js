@@ -253,7 +253,7 @@ const levelConfigurations = {
     name: "Storm Current",
     objectiveSeconds: 28,
     initialWater: 10,
-    waterRiseRate: 4.1,
+    waterRiseRate: 2.8,
     windBase: 25,
     resistances: {
       "node-alpha": 44, "node-beta": 58, "node-gamma": 38,
@@ -268,7 +268,7 @@ const levelConfigurations = {
     name: "Master Tramway",
     objectiveSeconds: 32,
     initialWater: 8,
-    waterRiseRate: 4.6,
+    waterRiseRate: 2.6,
     windBase: 28,
     resistances: {
       "node-alpha": 40, "node-beta": 62, "node-gamma": 34,
@@ -846,7 +846,7 @@ function drawRisingWater(width, height) {
     context.fillText(`${submergedCount} lower control${submergedCount === 1 ? "" : "s"} submerged`, 22, 67);
   }
 
-  const upcoming = controlNodes
+  const upcoming = activeNodes()
     .filter((node) => node.submergeAt !== null && !isNodeSubmerged(node))
     .map((node) => ({ node, remaining: node.submergeAt - elapsedSeconds }))
     .filter((item) => item.remaining <= 3)
